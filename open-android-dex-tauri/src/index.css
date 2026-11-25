@@ -18,45 +18,46 @@
   color-scheme: dark;
 
   /* ── driven by the settings surface ── */
-  --accent: #4d9fff;
-  --item-radius: 14px;
-  --glass-blur: 24px;
-  --surface-alpha: 0.035;
+  --accent: #0078d4;
+  /* Windows 11's own: 4px controls (--r-sm, --r-md), 8px cards and flyouts (--r-lg). */
+  --item-radius: 8px;
+  --glass-blur: 30px;
+  --surface-alpha: 0.045;
 
-  /* ── canvas ── */
-  --bg: #090b10;
-  --bg-raised: #0f1218;
-  --bg-overlay: #141821;
+  /* ── canvas: Windows 11's dark Mica, and the layers above it ── */
+  --bg: #202020;
+  --bg-raised: #272727;
+  --bg-overlay: #2c2c2c;
 
-  /* ── ink, strongest to faintest ── */
-  --ink-1: #f3f5f9;
-  --ink-2: #a9b2c1;
-  --ink-3: #7b8495;
-  --ink-4: #4f5765;
+  /* ── ink, strongest to faintest: Windows 11's text ramp ── */
+  --ink-1: #ffffff;
+  --ink-2: #d1d1d1;
+  --ink-3: #9e9e9e;
+  --ink-4: #6b6b6b;
 
   /* ── hairlines ── */
-  --line: rgba(255, 255, 255, 0.07);
-  --line-2: rgba(255, 255, 255, 0.12);
+  --line: rgba(255, 255, 255, 0.06);
+  --line-2: rgba(255, 255, 255, 0.1);
 
   /* ── surfaces, from the settings surface's alpha ── */
   --surface-1: rgba(255, 255, 255, var(--surface-alpha));
-  --surface-2: rgba(255, 255, 255, calc(var(--surface-alpha) + 0.03));
-  --surface-3: rgba(255, 255, 255, calc(var(--surface-alpha) + 0.065));
+  --surface-2: rgba(255, 255, 255, calc(var(--surface-alpha) + 0.02));
+  --surface-3: rgba(255, 255, 255, calc(var(--surface-alpha) + 0.045));
 
-  /* ── meaning ── */
-  --ok: #3ddc97;
-  --warn: #f5b74f;
-  --bad: #ff6b6b;
-  --accent-ink: color-mix(in srgb, var(--accent) 72%, white);
-  --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent) 42%, transparent);
+  /* ── meaning: Fluent's success, caution and critical ── */
+  --ok: #6ccb5f;
+  --warn: #fce100;
+  --bad: #ff99a4;
+  --accent-ink: color-mix(in srgb, var(--accent) 55%, white);
+  --accent-soft: color-mix(in srgb, var(--accent) 18%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 50%, transparent);
 
   /* ── radii, all from the one setting ── */
-  --r-xs: max(4px, calc(var(--item-radius) - 8px));
-  --r-sm: max(6px, calc(var(--item-radius) - 5px));
-  --r-md: max(8px, calc(var(--item-radius) - 3px));
-  --r-lg: calc(var(--item-radius) + 2px);
-  --r-xl: calc(var(--item-radius) + 8px);
+  --r-xs: max(2px, calc(var(--item-radius) - 6px));
+  --r-sm: max(4px, calc(var(--item-radius) - 4px));
+  --r-md: max(4px, calc(var(--item-radius) - 4px));
+  --r-lg: var(--item-radius);
+  --r-xl: calc(var(--item-radius) + 4px);
 
   --ease-out: cubic-bezier(0.22, 0.8, 0.24, 1);
   --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
@@ -138,12 +139,11 @@
 @layer components {
   /* ── The window ───────────────────────────────────────────────────── */
 
-  /* Near-black with the accent's light falling from the top, as if from the
-     screen the desktop is about to appear on. */
+  /* Mica: a flat, quiet layer with the faintest light from the top, which is
+     all the material's wallpaper tint comes to on a window this size. */
   .app-backdrop {
     background:
-      radial-gradient(1100px 520px at 50% -16%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 62%),
-      radial-gradient(700px 420px at 100% 108%, rgba(45, 212, 191, 0.05), transparent 60%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 220px),
       var(--bg);
   }
 
@@ -182,12 +182,33 @@
       color 100ms ease;
   }
   .caption-btn:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.06);
     color: #ffffff;
   }
+  .caption-btn:active {
+    background: rgba(255, 255, 255, 0.04);
+  }
   .caption-btn.close:hover {
-    background: #e81123;
+    background: #c42b1c;
     color: #ffffff;
+  }
+  .caption-btn.close:active {
+    background: color-mix(in srgb, #c42b1c 90%, transparent);
+  }
+
+  /* The phone in use, when it is the only one: its name and battery where
+     there would be a menu of phones. */
+  .phone-pill {
+    display: inline-flex;
+    min-width: 0;
+    max-width: 280px;
+    align-items: center;
+    gap: 7px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    font-size: 12.5px;
+    color: var(--ink-2);
   }
 
   /* ── Type ─────────────────────────────────────────────────────────── */
@@ -273,20 +294,18 @@
     padding: 0 13px;
     border-radius: var(--r-md);
     font-size: 13px;
-    font-weight: 600;
-    letter-spacing: -0.003em;
+    font-weight: 500;
     white-space: nowrap;
     color: var(--ink-1);
     transition:
-      background 140ms ease,
-      border-color 140ms ease,
-      color 140ms ease,
-      box-shadow 140ms ease,
-      filter 140ms ease,
-      transform 120ms ease;
+      background 83ms linear,
+      border-color 83ms linear,
+      color 83ms linear,
+      box-shadow 83ms linear;
   }
+  /* Windows 11 does not squash a pressed button: it dims it. */
   .btn:active:not(:disabled) {
-    transform: translateY(0.5px) scale(0.985);
+    color: var(--ink-2);
   }
   .btn:disabled {
     opacity: 0.45;
@@ -316,16 +335,21 @@
     width: 28px;
   }
 
+  /* Windows 11's accent button: the accent, flat, with a lighter edge on top. */
   .btn-primary {
     color: #ffffff;
-    background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, white), var(--accent));
+    background: var(--accent);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 0 0 1px color-mix(in srgb, var(--accent) 70%, black),
-      0 2px 6px -1px color-mix(in srgb, var(--accent) 45%, transparent);
+      inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+      inset 0 -1px 0 rgba(0, 0, 0, 0.18);
   }
   .btn-primary:hover:not(:disabled) {
-    filter: brightness(1.08) saturate(1.05);
+    background: color-mix(in srgb, var(--accent) 90%, white);
+  }
+  .btn-primary:active:not(:disabled) {
+    color: rgba(255, 255, 255, 0.78);
+    background: color-mix(in srgb, var(--accent) 80%, black);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
   }
   /* Not yet: grey, not a dimmed blue — a faded accent on a dark ground reads
      as a muddy button that is still asking to be pressed. */
@@ -336,14 +360,18 @@
     box-shadow: inset 0 0 0 1px var(--line);
   }
 
+  /* The standard button: a fill and a stroke that is a little brighter on top. */
   .btn-secondary {
     background: var(--surface-2);
     box-shadow:
-      inset 0 0 0 1px var(--line-2),
+      inset 0 0 0 1px var(--line),
       inset 0 1px 0 rgba(255, 255, 255, 0.04);
   }
   .btn-secondary:hover:not(:disabled) {
     background: var(--surface-3);
+  }
+  .btn-secondary:active:not(:disabled) {
+    background: var(--surface-1);
   }
 
   .btn-quiet {
@@ -355,13 +383,13 @@
   }
 
   .btn-danger {
-    color: #ff9b9b;
-    background: rgba(255, 107, 107, 0.09);
-    box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.22);
+    color: var(--bad);
+    background: rgba(255, 153, 164, 0.09);
+    box-shadow: inset 0 0 0 1px rgba(255, 153, 164, 0.22);
   }
   .btn-danger:hover:not(:disabled) {
-    color: #ffc2c2;
-    background: rgba(255, 107, 107, 0.15);
+    color: #ffc2c8;
+    background: rgba(255, 153, 164, 0.15);
   }
 
   /* Text that acts. Underlined only on hover: in a sentence it is coloured,
@@ -394,19 +422,17 @@
     position: relative;
     border-radius: var(--r-lg);
     background: var(--surface-1);
-    box-shadow:
-      inset 0 0 0 1px var(--line),
-      inset 0 1px 0 rgba(255, 255, 255, 0.025);
+    box-shadow: inset 0 0 0 1px var(--line);
   }
+  /* Flyouts, menus, dialogs: Windows 11's acrylic, with its two-part shadow. */
   .card-raised {
-    background: color-mix(in srgb, var(--bg-overlay) 97%, transparent);
+    background: color-mix(in srgb, var(--bg-overlay) 94%, transparent);
     box-shadow:
       inset 0 0 0 1px var(--line-2),
-      inset 0 1px 0 rgba(255, 255, 255, 0.04),
-      0 18px 40px -12px rgba(0, 0, 0, 0.7),
-      0 4px 12px -4px rgba(0, 0, 0, 0.5);
-    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
-    backdrop-filter: blur(var(--glass-blur)) saturate(1.3);
+      0 8px 16px rgba(0, 0, 0, 0.26),
+      0 0 2px rgba(0, 0, 0, 0.3);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
+    backdrop-filter: blur(var(--glass-blur)) saturate(1.25);
   }
   /* Rows inside a card, divided by hairlines that stop short of the edges. */
   .rows > * + * {
@@ -455,13 +481,13 @@
   }
   .tile-ok {
     color: var(--ok);
-    background: rgba(61, 220, 151, 0.1);
-    box-shadow: inset 0 0 0 1px rgba(61, 220, 151, 0.2);
+    background: rgba(108, 203, 95, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(108, 203, 95, 0.2);
   }
   .tile-warn {
     color: var(--warn);
-    background: rgba(245, 183, 79, 0.1);
-    box-shadow: inset 0 0 0 1px rgba(245, 183, 79, 0.22);
+    background: rgba(252, 225, 0, 0.1);
+    box-shadow: inset 0 0 0 1px rgba(252, 225, 0, 0.22);
   }
   .tile-lg {
     width: 40px;
@@ -725,74 +751,88 @@
 
   /* ── Switches ─────────────────────────────────────────────────────── */
 
+  /* Windows 11's toggle: an outline with a small knob when off, the accent
+     filled when on. */
   .switch {
     position: relative;
     flex-shrink: 0;
-    width: 36px;
+    width: 40px;
     height: 20px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.12);
-    box-shadow: inset 0 0 0 1px var(--line-2);
+    background: transparent;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55);
     transition:
-      background 180ms ease,
-      box-shadow 180ms ease;
+      background 100ms linear,
+      box-shadow 100ms linear;
   }
   .switch:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.17);
+    background: rgba(255, 255, 255, 0.06);
   }
   .switch[aria-checked="true"] {
     background: var(--accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 70%, black);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 80%, white);
   }
   .switch[aria-checked="true"]:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--accent) 88%, white);
+    background: color-mix(in srgb, var(--accent) 90%, white);
   }
   .switch:disabled {
     opacity: 0.4;
   }
   .switch-thumb {
     position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 12px;
+    height: 12px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.8);
+    transition:
+      transform 167ms var(--ease-out),
+      width 167ms var(--ease-out),
+      height 167ms var(--ease-out),
+      top 167ms var(--ease-out);
+  }
+  .switch[aria-checked="true"] .switch-thumb {
+    background: #ffffff;
+    transform: translateX(20px);
+  }
+  /* Over it, the knob swells; pressed, it stretches toward where it is going. */
+  .switch:hover:not(:disabled) .switch-thumb {
     top: 3px;
-    left: 3px;
     width: 14px;
     height: 14px;
     border-radius: 7px;
-    background: #ffffff;
-    box-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.45),
-      0 0 0 0.5px rgba(0, 0, 0, 0.12);
-    transition:
-      transform 240ms var(--ease-spring),
-      width 160ms var(--ease-out);
   }
-  .switch[aria-checked="true"] .switch-thumb {
-    transform: translateX(16px);
+  .switch[aria-checked="true"]:hover:not(:disabled) .switch-thumb {
+    transform: translateX(19px);
   }
-  /* Pressed, the thumb stretches toward where it is going. */
   .switch:active:not(:disabled) .switch-thumb {
-    width: 18px;
+    width: 17px;
   }
   .switch[aria-checked="true"]:active:not(:disabled) .switch-thumb {
-    transform: translateX(12px);
+    transform: translateX(16px);
   }
   .switch-sm {
-    width: 30px;
+    width: 32px;
     height: 17px;
   }
-  .switch-sm .switch-thumb {
-    top: 2.5px;
-    left: 2.5px;
-    width: 12px;
-    height: 12px;
+  .switch-sm .switch-thumb,
+  .switch-sm:hover:not(:disabled) .switch-thumb {
+    top: 3.5px;
+    left: 3.5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
   }
-  .switch-sm[aria-checked="true"] .switch-thumb {
-    transform: translateX(13px);
+  .switch-sm[aria-checked="true"] .switch-thumb,
+  .switch-sm[aria-checked="true"]:hover:not(:disabled) .switch-thumb {
+    transform: translateX(15px);
   }
   .switch-sm:active:not(:disabled) .switch-thumb {
-    width: 15px;
+    width: 13px;
   }
   .switch-sm[aria-checked="true"]:active:not(:disabled) .switch-thumb {
-    transform: translateX(10px);
+    transform: translateX(12px);
   }
 
   /* ── Popovers ─────────────────────────────────────────────────────── */
@@ -930,24 +970,24 @@
   }
   .callout-warn {
     color: #f3dcb2;
-    background: rgba(245, 183, 79, 0.07);
-    box-shadow: inset 0 0 0 1px rgba(245, 183, 79, 0.2);
+    background: rgba(252, 225, 0, 0.07);
+    box-shadow: inset 0 0 0 1px rgba(252, 225, 0, 0.2);
   }
   .callout-warn > .icon {
     color: var(--warn);
   }
   .callout-ok {
     color: #c6f1dc;
-    background: rgba(61, 220, 151, 0.07);
-    box-shadow: inset 0 0 0 1px rgba(61, 220, 151, 0.2);
+    background: rgba(108, 203, 95, 0.07);
+    box-shadow: inset 0 0 0 1px rgba(108, 203, 95, 0.2);
   }
   .callout-ok > .icon {
     color: var(--ok);
   }
   .callout-bad {
     color: #ffd0d0;
-    background: rgba(255, 107, 107, 0.07);
-    box-shadow: inset 0 0 0 1px rgba(255, 107, 107, 0.2);
+    background: rgba(255, 153, 164, 0.07);
+    box-shadow: inset 0 0 0 1px rgba(255, 153, 164, 0.2);
   }
   .callout-bad > .icon {
     color: var(--bad);
@@ -984,15 +1024,15 @@
   }
   .dot-ok {
     background: var(--ok);
-    box-shadow: 0 0 0 3px rgba(61, 220, 151, 0.14);
+    box-shadow: 0 0 0 3px rgba(108, 203, 95, 0.14);
   }
   .dot-warn {
     background: var(--warn);
-    box-shadow: 0 0 0 3px rgba(245, 183, 79, 0.14);
+    box-shadow: 0 0 0 3px rgba(252, 225, 0, 0.14);
   }
   .dot-bad {
     background: var(--bad);
-    box-shadow: 0 0 0 3px rgba(255, 107, 107, 0.14);
+    box-shadow: 0 0 0 3px rgba(255, 153, 164, 0.14);
   }
   .dot-accent {
     background: var(--accent);
@@ -1023,13 +1063,13 @@
   }
   .pill-ok {
     color: #9ff0c9;
-    background: rgba(61, 220, 151, 0.09);
-    box-shadow: inset 0 0 0 1px rgba(61, 220, 151, 0.2);
+    background: rgba(108, 203, 95, 0.09);
+    box-shadow: inset 0 0 0 1px rgba(108, 203, 95, 0.2);
   }
   .pill-warn {
     color: #f7d595;
-    background: rgba(245, 183, 79, 0.09);
-    box-shadow: inset 0 0 0 1px rgba(245, 183, 79, 0.22);
+    background: rgba(252, 225, 0, 0.09);
+    box-shadow: inset 0 0 0 1px rgba(252, 225, 0, 0.22);
   }
   .pill-accent {
     color: var(--accent-ink);
@@ -1108,11 +1148,22 @@
     box-shadow: none;
     gap: 2px;
   }
+  /* Windows 11's navigation: the place you are is filled, and carries a short
+     accent bar beneath it. */
   .segmented-nav .segmented-thumb {
-    background: rgba(255, 255, 255, 0.075);
-    box-shadow:
-      inset 0 0 0 1px rgba(255, 255, 255, 0.06),
-      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    background: var(--surface-2);
+    box-shadow: none;
+  }
+  .segmented-nav .segmented-thumb::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 16px;
+    height: 3px;
+    margin-left: -8px;
+    border-radius: 2px;
+    background: var(--accent);
   }
   .segmented-nav .segmented-item {
     padding: 0 12px;
@@ -1166,24 +1217,31 @@
 
   /* ── Fields ───────────────────────────────────────────────────────── */
 
+  /* Windows 11's text box: a fill, a stroke, and a brighter line along the
+     bottom that becomes a 2px accent bar while it has the keys. */
   .field {
     appearance: none;
-    height: 36px;
-    padding: 0 12px;
+    height: 32px;
+    padding: 0 10px;
     border-radius: var(--r-md);
     font-size: 13px;
     color: var(--ink-1);
-    background: rgba(0, 0, 0, 0.28);
-    box-shadow: inset 0 0 0 1px var(--line-2);
-    transition: box-shadow 140ms ease;
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      inset 0 -1px 0 rgba(255, 255, 255, 0.45);
+    transition:
+      background 83ms linear,
+      box-shadow 83ms linear;
   }
   .field:hover {
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    background: var(--surface-3);
   }
   .field:focus {
+    background: rgba(0, 0, 0, 0.3);
     box-shadow:
-      inset 0 0 0 1px var(--accent),
-      0 0 0 3px var(--accent-soft);
+      inset 0 0 0 1px var(--line),
+      inset 0 -2px 0 var(--accent);
   }
   .field::placeholder {
     color: var(--ink-4);
@@ -1337,9 +1395,9 @@
   .menu {
     position: absolute;
     z-index: 50;
-    min-width: 248px;
-    padding: 5px;
-    border-radius: var(--r-md);
+    min-width: 260px;
+    padding: 4px;
+    border-radius: var(--r-lg);
     transform-origin: top right;
     animation: menu-in 160ms var(--ease-out) both;
   }
@@ -1352,11 +1410,11 @@
     width: 100%;
     align-items: center;
     gap: 10px;
-    height: 32px;
+    height: 34px;
     padding: 0 10px;
-    border-radius: var(--r-xs);
+    border-radius: var(--r-sm);
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
     text-align: left;
     white-space: nowrap;
     color: var(--ink-1);
@@ -1364,21 +1422,22 @@
   .menu-item .icon {
     color: var(--ink-3);
   }
+  /* Windows 11's menus light the row they are over with a plain, quiet fill. */
   .menu-item:hover:not(:disabled),
   .menu-item:focus-visible {
     outline: none;
-    background: color-mix(in srgb, var(--accent) 85%, black);
-    color: #ffffff;
+    background: var(--surface-3);
+    color: var(--ink-1);
   }
   .menu-item:hover:not(:disabled) .icon,
   .menu-item:focus-visible .icon {
-    color: #ffffff;
+    color: var(--ink-1);
   }
   .menu-item:disabled {
     opacity: 0.45;
   }
   .menu-item.danger {
-    color: #ff9b9b;
+    color: var(--bad);
   }
   .menu-label {
     padding: 8px 10px 4px;

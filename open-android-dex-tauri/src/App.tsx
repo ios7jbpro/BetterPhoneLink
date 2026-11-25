@@ -10,9 +10,11 @@ import { AppsPanel, Centered, opensAppsOnConnect } from "./features/apps/AppsPan
 import { ClosePrompt } from "./features/close/ClosePrompt";
 import { DesktopPage, type Method } from "./features/desktop/DesktopPage";
 import { PhoneSwitcher } from "./features/desktop/PhoneSwitcher";
+import { useBatteries } from "./features/battery/useBatteries";
 import {
   deviceName,
   otherPhones,
+  readyPhones,
   samePhone,
   type AdbState,
   type LaunchMode,
@@ -798,6 +800,9 @@ export default function App() {
     ? undefined
     : desktopDevice(devices, preferred, movedToWifi.current);
 
+  /** Every ready phone's battery, for the titlebar's phone box. */
+  const batteries = useBatteries(readyPhones(devices));
+
   /**
    * A phone chosen in the titlebar becomes the one in use. A screen about
    * another phone — its desktop just closed, or failed to open — gives way to
@@ -980,6 +985,7 @@ export default function App() {
             pmos={pmosPhone}
             pmosChosen={pmosChosen}
             onChoosePmos={choosePmos}
+            batteries={batteries}
           />
         }
         notifications={<NotificationsBell />}

@@ -16,6 +16,18 @@ export interface DeviceInfo {
   name?: string | null;
 }
 
+/** A phone's battery, as `dumpsys battery` says it (src-tauri/src/battery.rs). */
+export interface Battery {
+  serial: string;
+  /** 0 to 100. */
+  level: number;
+  status: "charging" | "discharging" | "full" | "not-charging" | "unknown";
+  /** What it is plugged into; none on its own. */
+  plugged?: "ac" | "usb" | "wireless" | "dock" | null;
+  /** In degrees Celsius. */
+  temperature?: number | null;
+}
+
 // ── Wireless ────────────────────────────────────────────────────────────
 
 /** A phone that has been reached over Wi-Fi. */

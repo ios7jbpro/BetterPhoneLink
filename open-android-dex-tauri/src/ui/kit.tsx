@@ -241,6 +241,7 @@ export function MenuItem({
   disabled,
   danger,
   hint,
+  aside,
   checked,
 }: {
   icon?: IconName;
@@ -249,6 +250,8 @@ export function MenuItem({
   disabled?: boolean;
   danger?: boolean;
   hint?: string;
+  /** Something to show at full strength before the hint: a phone's battery, in the phone list. */
+  aside?: ReactNode;
   /** One choice of several: whether it is the one chosen, ticked at the end. */
   checked?: boolean;
 }) {
@@ -263,6 +266,7 @@ export function MenuItem({
     >
       {icon && <Icon name={icon} size={16} />}
       <span className="flex-1">{children}</span>
+      {aside}
       {hint && <span className="text-[11.5px] font-normal opacity-60">{hint}</span>}
       {checked !== undefined && <Icon name="check" size={14} className={checked ? "" : "invisible"} />}
     </button>

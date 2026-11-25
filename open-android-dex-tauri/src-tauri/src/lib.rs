@@ -1,5 +1,6 @@
 mod adb;
 mod apps;
+mod battery;
 mod deskbar;
 mod diag;
 mod display;
@@ -139,6 +140,7 @@ pub fn run() {
             pmos::pmos_apps,
             pmos::pmos_open_app,
             pmos::pmos_app_windows,
+            battery::phone_batteries,
             apps::apps_prepare,
             apps::apps_screen_off,
             apps::apps_set_screen_off,

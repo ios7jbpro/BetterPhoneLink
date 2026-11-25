@@ -244,6 +244,16 @@ pub fn run_adb_timeout(
     run_adb_full(app, args, timeout, true)
 }
 
+/// [`run_adb_timeout`] that stays out of the log unless the call fails or drags:
+/// for a poll that would otherwise be most of what the file says.
+pub fn run_adb_quiet_timeout(
+    app: &tauri::AppHandle,
+    args: &[&str],
+    timeout: Duration,
+) -> Result<String, String> {
+    run_adb_full(app, args, timeout, false)
+}
+
 fn read_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> thread::JoinHandle<String> {
     thread::spawn(move || {
         let mut buf = Vec::new();
