@@ -95,7 +95,7 @@ fn center() -> Option<Retained<UNUserNotificationCenter>> {
 define_class!(
     // SAFETY: NSObject asks nothing of a subclass; the delegate has no state.
     #[unsafe(super(NSObject))]
-    #[name = "OpenAndroidDeXNotificationDelegate"]
+    #[name = "BetterPhoneLinkNotificationDelegate"]
     struct Delegate;
 
     unsafe impl NSObjectProtocol for Delegate {}
@@ -180,15 +180,15 @@ fn refresh() {
 fn status_of(status: UNAuthorizationStatus, asking: bool) -> (&'static str, String) {
     match status {
         UNAuthorizationStatus::NotDetermined => {
-            ("ask", "macOS will ask once whether Open Android DeX may show notifications.".to_string())
+            ("ask", "macOS will ask once whether BetterPhoneLink may show notifications.".to_string())
         }
         UNAuthorizationStatus::Denied if asking => (
             "ask",
-            "macOS is asking whether Open Android DeX may show notifications. Answer it at the top right of the screen."
+            "macOS is asking whether BetterPhoneLink may show notifications. Answer it at the top right of the screen."
                 .to_string(),
         ),
         UNAuthorizationStatus::Denied => {
-            ("off", "Notifications are turned off for Open Android DeX in System Settings.".to_string())
+            ("off", "Notifications are turned off for BetterPhoneLink in System Settings.".to_string())
         }
         _ => ("ready", String::new()),
     }

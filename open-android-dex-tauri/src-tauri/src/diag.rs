@@ -39,9 +39,9 @@ use tauri_plugin_log::{
 
 use crate::adb;
 
-/// Base name of the log: `<app log dir>/open-android-dex.log`, with the
-/// previous runs kept alongside it as `open-android-dex_<date>.log`.
-pub const LOG_FILE_STEM: &str = "open-android-dex";
+/// Base name of the log: `<app log dir>/BetterPhoneLink.log`, with the
+/// previous runs kept alongside it as `BetterPhoneLink_<date>.log`.
+pub const LOG_FILE_STEM: &str = "BetterPhoneLink";
 
 /// Runs to keep. A user who notices a problem and reports it a few launches
 /// later should still have the run that failed.
@@ -105,7 +105,7 @@ pub fn log_plugin<R: Runtime>() -> tauri::plugin::TauriPlugin<R> {
         .build()
 }
 
-/// `open_android_dex_tauri_lib::scrcpy` → `scrcpy`, and every frontend record
+/// `betterphonelink_lib::scrcpy` → `scrcpy`, and every frontend record
 /// → `ui` (the plugin tags those with the calling source location, which in a
 /// dev build is a whole `http://localhost:1420/…` URL).
 fn short_target(target: &str) -> &str {
@@ -138,7 +138,7 @@ fn now_stamp() -> String {
 pub fn log_startup(app: &AppHandle) {
     let pkg = app.package_info();
     log::info!(
-        "════ Open Android DeX {} starting ({} {}) ════",
+        "════ BetterPhoneLink {} starting ({} {}) ════",
         pkg.version,
         std::env::consts::OS,
         std::env::consts::ARCH
@@ -571,7 +571,7 @@ const DEVICE_PROBES: &[(&str, &str)] = &[
 pub fn diag_collect(app: AppHandle, serial: Option<String>) -> Result<String, String> {
     let mut report = String::new();
     report.push_str(&format!(
-        "Open Android DeX diagnostics — {}\nversion {}\nos: {} {}\n",
+        "BetterPhoneLink diagnostics — {}\nversion {}\nos: {} {}\n",
         now_stamp(),
         app.package_info().version,
         std::env::consts::OS,

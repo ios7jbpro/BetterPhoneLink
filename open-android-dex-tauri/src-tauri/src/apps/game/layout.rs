@@ -219,7 +219,7 @@ impl Refused {
     pub fn sentence(self) -> &'static str {
         match self {
             Refused::NotControls => "That file isn't a set of game controls.",
-            Refused::Newer => "That file was made by a newer version of Open Android DeX.",
+            Refused::Newer => "That file was made by a newer version of BetterPhoneLink.",
         }
     }
 }
@@ -628,7 +628,7 @@ mod tests {
         assert_eq!(Layout::parse(r#"{"format":"something.else","v":1,"shapes":{}}"#), Err(Refused::NotControls));
         assert_eq!(Layout::parse(r#"{"format":"open-android-dex.game-controls","shapes":{}}"#), Err(Refused::NotControls));
         assert_eq!(Layout::parse(&" ".repeat(MAX_BYTES + 1)), Err(Refused::NotControls));
-        assert_eq!(Refused::Newer.sentence(), "That file was made by a newer version of Open Android DeX.");
+        assert_eq!(Refused::Newer.sentence(), "That file was made by a newer version of BetterPhoneLink.");
     }
 
     #[test]

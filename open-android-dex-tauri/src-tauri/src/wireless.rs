@@ -637,7 +637,7 @@ const SWITCH_TIMEOUT: Duration = Duration::from_secs(4);
 const TRIES_FINISH: Duration = Duration::from_secs(4);
 
 /// What a try says once the app is exiting.
-const EXITING: &str = "Open Android DeX is closing";
+const EXITING: &str = "BetterPhoneLink is closing";
 
 /// What this run did to make phones reachable over Wi-Fi beside their cables
 /// ([`ready_wifi`]), for the exit to undo ([`let_wifi_go`]).

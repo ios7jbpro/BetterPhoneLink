@@ -255,7 +255,7 @@ pub fn get(route: &Route, id: u64, i: usize, dir: &Path, mut progress: impl FnMu
 pub fn folder(kind: &str, id: u64) -> std::io::Result<PathBuf> {
     static SWEPT: std::sync::Once = std::sync::Once::new();
     static SEQ: AtomicU64 = AtomicU64::new(0);
-    let root = std::env::temp_dir().join("Open Android DeX");
+    let root = std::env::temp_dir().join("BetterPhoneLink");
     SWEPT.call_once(|| sweep(&root));
     let dir = root.join(format!("{kind}-{}-{id}-{}", std::process::id(), SEQ.fetch_add(1, Ordering::SeqCst)));
     std::fs::create_dir_all(&dir)?;

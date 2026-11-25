@@ -1,8 +1,8 @@
 {
-  "name": "open-android-dex-tauri",
+  "name": "betterphonelink",
   "private": true,
   "version": "0.3.37",
-  "description": "A real Android desktop on Windows and macOS - taskbar, freeform windows, widgets, plus Linux and Docker on the phone.",
+  "description": "BetterPhoneLink: a fork of Open Android DeX. A real Android desktop on Windows and macOS - taskbar, freeform windows, widgets, plus a tray flyout and phone batteries.",
   "author": "Idrees Khan",
   "license": "GPL-3.0-or-later",
   "repository": {

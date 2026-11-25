@@ -6,7 +6,7 @@ fn main() {
     // `ssh-proxy <phone id>` for every `ssh <phone>`, scp and VS Code window
     // (see remote.rs). It must not get anywhere near a window, the
     // single-instance lock or the log plugin, so it is dealt with first.
-    if let Some(code) = open_android_dex_tauri_lib::remote_cli() {
+    if let Some(code) = betterphonelink_lib::remote_cli() {
         std::process::exit(code);
     }
 
@@ -34,5 +34,5 @@ fn main() {
     #[cfg(target_os = "linux")]
     std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
 
-    open_android_dex_tauri_lib::run()
+    betterphonelink_lib::run()
 }

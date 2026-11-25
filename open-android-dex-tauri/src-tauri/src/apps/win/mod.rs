@@ -723,7 +723,7 @@ enum RenderMsg {
     Quit,
 }
 
-const CLASS: PCWSTR = w!("OpenAndroidDeXAppWindow");
+const CLASS: PCWSTR = w!("BetterPhoneLinkAppWindow");
 /// WinUser.h's, which the windows crate files under its Controls module.
 const WM_MOUSELEAVE: u32 = 0x02A3;
 /// The phone said the app has gone; the window follows.
@@ -1235,7 +1235,7 @@ fn clear_identity(store: &IPropertyStore) {
 /// One phone app's id on the taskbar: the same app from any phone is one button.
 pub fn app_user_model_id(pkg: &str) -> String {
     let clean: String = pkg.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.').collect();
-    let id = format!("CCRSTech.OpenAndroidDeX.App.{clean}");
+    let id = format!("BetterPhoneLink.App.{clean}");
     id.chars().take(128).collect()
 }
 

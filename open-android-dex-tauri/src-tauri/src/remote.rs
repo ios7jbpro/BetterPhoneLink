@@ -36,7 +36,7 @@ use crate::adb;
 fn proxy_command() -> Vec<String> {
     let exe = std::env::current_exe()
         .map(|p| p.to_string_lossy().into_owned())
-        .unwrap_or_else(|_| "open-android-dex".into());
+        .unwrap_or_else(|_| "BetterPhoneLink".into());
     vec![exe, "ssh-proxy".into()]
 }
 
@@ -351,7 +351,7 @@ pub fn remote_open_vscode(app: AppHandle, id: String) -> Result<(), String> {
 
 // ── the ProxyCommand ───────────────────────────────────────────────────────
 
-/// `open-android-dex ssh-proxy <phone-id>`: what each phone's `Host` block runs.
+/// `BetterPhoneLink ssh-proxy <phone-id>`: what each phone's `Host` block runs.
 ///
 /// Handled before Tauri is touched — no window, no single-instance check, no
 /// log plugin — and the process exits as soon as the connection does: stdin is
@@ -364,7 +364,7 @@ pub fn run_cli() -> Option<i32> {
         return None;
     }
     let Some(id) = args.next() else {
-        eprintln!("Open Android DeX: usage: ssh-proxy <phone id>");
+        eprintln!("BetterPhoneLink: usage: ssh-proxy <phone id>");
         return Some(2);
     };
     dexremote::pc::ignore_hangup();
@@ -386,7 +386,7 @@ pub fn run_cli() -> Option<i32> {
     Some(match run() {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("Open Android DeX: {e}");
+            eprintln!("BetterPhoneLink: {e}");
             255
         }
     })

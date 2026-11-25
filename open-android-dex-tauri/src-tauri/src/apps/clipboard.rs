@@ -117,7 +117,7 @@ pub fn watch(changed: impl Fn(Option<String>) + Send + 'static) {
     let _ = std::thread::Builder::new().name("apps-clipboard".into()).spawn(move || unsafe {
         CHANGED.with(|c| *c.borrow_mut() = Some(Box::new(changed)));
         let instance = GetModuleHandleW(None).unwrap_or_default();
-        let class = w!("OpenAndroidDeXClipboardWatch");
+        let class = w!("BetterPhoneLinkClipboardWatch");
         let wc = WNDCLASSW { lpfnWndProc: Some(watcher), hInstance: instance.into(), lpszClassName: class, ..Default::default() };
         RegisterClassW(&wc);
         // A window only to be told: message-only, never shown.

@@ -98,7 +98,7 @@ export function ClosePrompt({ devices }: { devices: DeviceInfo[] }) {
   return (
     <Dialog
       open={asked !== null}
-      title="Close Open Android DeX?"
+      title="Quit BetterPhoneLink?"
       onDismiss={keepOpen}
       initialFocus={keep}
       nudge={nudge}
@@ -108,7 +108,7 @@ export function ClosePrompt({ devices }: { devices: DeviceInfo[] }) {
             Cancel
           </button>
           <button type="button" className="btn btn-danger" onClick={() => answer(true)} disabled={closing}>
-            {closing ? "Closing…" : "Close"}
+            {closing ? "Quitting…" : "Quit"}
           </button>
         </>
       }

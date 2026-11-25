@@ -47,11 +47,11 @@ pub const SUPPORTED: bool = true;
 
 /// This app's own sender: the identity its Start-menu shortcut is made with,
 /// so its toasts are this app's in Windows' settings as well.
-const OURS: &str = "com.ccrstech.openandroiddex";
+const OURS: &str = "com.betterphonelink";
 /// Where an unpackaged app's notification identities are named.
 const IDENTITIES: &str = r"Software\Classes\AppUserModelId";
 /// The phone apps' identities begin with this (apps/win, `app_user_model_id`).
-const PHONE_APPS: &str = "CCRSTech.OpenAndroidDeX.App.";
+const PHONE_APPS: &str = "BetterPhoneLink.App.";
 
 /// A click on a toast: which, what it meant, and what was typed with it.
 pub struct Click {
@@ -79,7 +79,7 @@ pub fn start(app: &AppHandle, clicked: fn(Click)) {
     // A run with no Start-menu shortcut (the portable build, `tauri dev`) has
     // its name and icon from here; an installed one has both already.
     let icon = our_icon(app);
-    name(OURS, "Open Android DeX", icon.as_deref());
+    name(OURS, "BetterPhoneLink", icon.as_deref());
 }
 
 /// This app's icon as a file, for its own identity: Windows reads it from one.
@@ -96,7 +96,7 @@ fn our_icon(app: &AppHandle) -> Option<PathBuf> {
 pub fn system() -> (&'static str, String) {
     match notifier(OURS).and_then(|n| n.Setting()) {
         Ok(NotificationSetting::DisabledForApplication) => {
-            ("off", "Windows has notifications turned off for Open Android DeX.".into())
+            ("off", "Windows has notifications turned off for BetterPhoneLink.".into())
         }
         Ok(NotificationSetting::DisabledForUser) => ("off", "Notifications are turned off in Windows' settings.".into()),
         Ok(NotificationSetting::DisabledByGroupPolicy) => {

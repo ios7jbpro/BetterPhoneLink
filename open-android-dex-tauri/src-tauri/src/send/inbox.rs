@@ -743,7 +743,7 @@ pub(crate) fn mark_downloaded(path: &Path) {
             ) -> std::os::raw::c_int;
         }
         let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        let value = format!("0081;{secs:08x};Open Android DeX;");
+        let value = format!("0081;{secs:08x};BetterPhoneLink;");
         if let Ok(p) = std::ffi::CString::new(path.as_os_str().as_bytes()) {
             let name = c"com.apple.quarantine";
             let r = unsafe { setxattr(p.as_ptr(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0, 0) };
@@ -1881,7 +1881,7 @@ mod tests {
         #[cfg(target_os = "macos")]
         {
             let out = std::process::Command::new("xattr").args(["-p", "com.apple.quarantine"]).arg(&p).output().unwrap();
-            assert!(String::from_utf8_lossy(&out.stdout).contains("Open Android DeX"));
+            assert!(String::from_utf8_lossy(&out.stdout).contains("BetterPhoneLink"));
         }
         let _ = std::fs::remove_dir_all(&d);
     }

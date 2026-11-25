@@ -1275,7 +1275,7 @@ fn click(app: &AppHandle, c: Click) {
                 &format!("muted-{pkg}"),
                 Some(&s.phone),
                 &format!("{label} won't show up on {THIS_COMPUTER}"),
-                "Its notifications stay on your phone. Turn it back on from the bell in Open Android DeX.",
+                "Its notifications stay on your phone. Turn it back on from the bell in BetterPhoneLink.",
                 vec![Button { label: "Undo".into(), act: Act::Unmute.code(), style: Style::Plain, menu: false }],
             );
         }
@@ -1822,7 +1822,7 @@ pub fn notifications_test() -> Result<Vec<String>, String> {
     let mut asked = Vec::new();
     for (phone, name) in phones {
         if let Some(server) = host::of_phone(&phone) {
-            if server.notif_test("Open Android DeX", &format!("Checking that this phone's notifications reach {THIS_COMPUTER}.")).is_ok() {
+            if server.notif_test("BetterPhoneLink", &format!("Checking that this phone's notifications reach {THIS_COMPUTER}.")).is_ok() {
                 asked.push(name);
             }
         }

@@ -90,7 +90,7 @@ export function nearest(x: number, y: number, w: number, h: number): At {
 
 // ── keys ──
 
-/** Open Android DeX's own: Esc, F8, F11, the key under Esc, ⌘ and the Windows key. */
+/** BetterPhoneLink's own: Esc, F8, F11, the key under Esc, ⌘ and the Windows key. */
 export const KEPT = new Set(["Escape", "F8", "F11", "Backquote", "MetaLeft", "MetaRight"]);
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
@@ -166,7 +166,7 @@ export function keyLabel(code: string | null, mac: boolean): string {
 }
 
 /**
- * Whether `code` is one of Open Android DeX's own keys, which no control may
+ * Whether `code` is one of BetterPhoneLink's own keys, which no control may
  * have. On a Mac the ISO key beside left Shift is too: macOS swaps it with the
  * key under Esc on some keyboards, so the window takes both as that key.
  */

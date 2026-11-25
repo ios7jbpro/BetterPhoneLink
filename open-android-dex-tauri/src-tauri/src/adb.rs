@@ -2368,7 +2368,7 @@ pub(crate) fn ensure_launcher_for_send(app: &tauri::AppHandle, serial: &str) -> 
 fn ensure_launcher_with(app: &tauri::AppHandle, serial: &str, what: &str, linux: &str, failed: &str) -> Result<(), String> {
     let apk = bin_dir(app)?.join("openandroiddex-launcher.apk");
     if !apk.exists() {
-        return Err("This copy of Open Android DeX has no phone app to install.".into());
+        return Err("This copy of BetterPhoneLink has no phone app to install.".into());
     }
     let (this_build, linux_running) = installed_launcher(app, serial, &apk);
     if this_build {

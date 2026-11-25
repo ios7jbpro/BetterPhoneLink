@@ -140,7 +140,7 @@ mod win {
     /// Not among the windows crate's WindowsAndMessaging constants (apps/win does the same).
     /// Left out, a `WM_MOUSELEAVE =>` arm is a binding that matches every message.
     const WM_MOUSELEAVE: u32 = 0x02A3;
-    const CLASS: PCWSTR = w!("OpenAndroidDeXDesktopBar");
+    const CLASS: PCWSTR = w!("BetterPhoneLinkDesktopBar");
     const TICK: usize = 1;
     const TICK_MS: u32 = 16;
     /// How long a full-screen bar stays once the pointer has left it.
@@ -615,8 +615,8 @@ mod tests {
 
     #[test]
     fn the_title_makes_room_once() {
-        let once = padded("Galaxy A13 — Open Android DeX").expect("padded");
-        assert!(once.starts_with(TITLE_PAD) && once.ends_with("Galaxy A13 — Open Android DeX"));
+        let once = padded("Galaxy A13 — BetterPhoneLink").expect("padded");
+        assert!(once.starts_with(TITLE_PAD) && once.ends_with("Galaxy A13 — BetterPhoneLink"));
         assert_eq!(padded(&once), None);
         // A title set again without it, or with spaces of its own, gets exactly one pad.
         assert_eq!(padded("  Galaxy A13").as_deref(), Some(format!("{TITLE_PAD}Galaxy A13").as_str()));

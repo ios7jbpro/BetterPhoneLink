@@ -128,7 +128,7 @@ export function GameEditor({ id }: { id: string }) {
       } else if (why) {
         setRefused({ ...binding, sentence: why });
       } else if (kept(code, loaded.mac)) {
-        setRefused({ ...binding, sentence: "Open Android DeX uses this key. Pick another." });
+        setRefused({ ...binding, sentence: "BetterPhoneLink uses this key. Pick another." });
       } else {
         setRefused(null);
         setControls((cs) => bind(cs, binding.index, binding.field, code));

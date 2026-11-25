@@ -195,7 +195,7 @@ pub fn keeping(k: &Keeping) -> String {
         Keeping::RecordUnreadable => "Can't use this folder. Choose another one.".into(),
         Keeping::OtherPhone => "This folder is used by another phone. Choose another one.".into(),
         Keeping::NotSaved { n } => format!("Couldn't save {n} {}. Trying again in a minute.", photos(*n)),
-        Keeping::Newer => "This folder needs a newer version of Open Android DeX.".into(),
+        Keeping::Newer => "This folder needs a newer version of BetterPhoneLink.".into(),
         Keeping::OneDrive => "OneDrive uploads photos saved in this folder. To keep them on this PC only, choose another folder.".into(),
         Keeping::Starting => "Checking this folder…".into(),
     }
@@ -306,7 +306,7 @@ mod tests {
         assert_eq!(keeping(&Keeping::Unreadable { n: 3 }), "Couldn't read 3 photos on your phone. Trying again in a minute.");
         assert_eq!(keeping(&Keeping::Unreadable { n: 1 }), "Couldn't read 1 photo on your phone. Trying again in a minute.");
         assert_eq!(keeping(&Keeping::FolderGone), "Can't find this folder. Choose another one.");
-        assert_eq!(keeping(&Keeping::Newer), "This folder needs a newer version of Open Android DeX.");
+        assert_eq!(keeping(&Keeping::Newer), "This folder needs a newer version of BetterPhoneLink.");
         assert!(keeping(&Keeping::OneDrive).starts_with("OneDrive uploads photos saved in this folder."));
         assert_eq!(keeping(&Keeping::CantWrite), "Can't save to this folder. Choose another one.");
         assert_eq!(keeping(&Keeping::RecordUnreadable), "Can't use this folder. Choose another one.");

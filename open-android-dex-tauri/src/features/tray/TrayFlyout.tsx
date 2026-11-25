@@ -156,7 +156,7 @@ export function TrayFlyout() {
         <footer className="tray-foot">
           <button className="btn btn-primary flex-1" onClick={() => invoke("tray_show_main").catch(fail("show"))}>
             <Icon name="laptop" size={15} />
-            Open Open Android DeX
+            Open BetterPhoneLink
           </button>
         </footer>
       </div>

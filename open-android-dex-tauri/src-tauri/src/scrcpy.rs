@@ -404,7 +404,7 @@ fn build_args(opts: &MirrorOptions) -> Vec<String> {
 /// server and dylibs next to itself. MUST match productName in
 /// tauri.conf.json — two names in the Dock would be worse than one wrong one.
 #[cfg(target_os = "macos")]
-const PROCESS_NAME: &str = "Open Android DeX";
+const PROCESS_NAME: &str = "BetterPhoneLink";
 
 /// The path to spawn scrcpy by: on macOS a product-named hardlink to the
 /// bundled binary, refreshed when the binary changes so a bundle update can
@@ -4264,7 +4264,7 @@ fn explain_failure(tail: &str) -> String {
                 .into()
         } else if cfg!(target_os = "macos") {
             "The bundled adb could not be launched by scrcpy. This is a problem with this \
-             installation, not with the phone — move Open Android DeX into your Applications \
+             installation, not with the phone — move BetterPhoneLink into your Applications \
              folder and open it again. If macOS has quarantined it, right-click the app and \
              choose Open once to allow it."
                 .into()

@@ -159,7 +159,7 @@ function content(props: Props): View {
           key: "boot-error",
           scene: "broken",
           via: "usb",
-          title: "Open Android DeX couldn't start",
+          title: "BetterPhoneLink couldn't start",
           lede: "The part of the app that talks to your phone didn't start. Try again — and if it keeps happening, restart the app.",
           actions: (
             <>
@@ -188,7 +188,7 @@ function content(props: Props): View {
             key: "boot",
             scene: "waiting",
             via: "usb",
-            title: "Open Android DeX",
+            title: "BetterPhoneLink",
             lede: <Working>{adb.state === "busy" ? "Starting up…" : "Looking for your phone…"}</Working>,
           };
     }
@@ -506,7 +506,7 @@ function pmosContent(props: Props): View | null {
           <div className="flex flex-col gap-3">
             <Progressive progress={{ step: Math.min(2, s.step) as 0 | 1 | 2, mode: "open" }} />
             <p className="caption text-center">
-              Usually a few seconds. The first time takes a little longer while Open Android DeX sets itself up on the
+              Usually a few seconds. The first time takes a little longer while BetterPhoneLink sets itself up on the
               phone.
             </p>
           </div>

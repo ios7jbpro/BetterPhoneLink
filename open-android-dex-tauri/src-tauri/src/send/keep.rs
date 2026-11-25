@@ -70,7 +70,7 @@ static CHOICE: AtomicU64 = AtomicU64::new(0);
 #[serde(rename_all = "camelCase", default)]
 pub struct Pref {
     pub on: bool,
-    /// The chosen place: Pictures/Open Android DeX unless changed.
+    /// The chosen place: Pictures/BetterPhoneLink unless changed.
     pub root: String,
     /// `new` (from `since` on) or `all`.
     pub scope: String,
@@ -312,12 +312,12 @@ pub(crate) fn floor() -> u64 {
     super::test_override("OADX_KEEP_FLOOR").and_then(|v| v.parse().ok()).unwrap_or(FLOOR)
 }
 
-/// The default place: Pictures/Open Android DeX (a debug build's tests may say elsewhere).
+/// The default place: Pictures/BetterPhoneLink (a debug build's tests may say elsewhere).
 fn default_root(app: &AppHandle) -> Option<PathBuf> {
     if let Some(r) = super::test_override("OADX_KEEP_ROOT") {
         return Some(PathBuf::from(r));
     }
-    Some(app.path().picture_dir().ok()?.join("Open Android DeX"))
+    Some(app.path().picture_dir().ok()?.join("BetterPhoneLink"))
 }
 
 fn now_secs() -> i64 {
@@ -733,7 +733,7 @@ pub struct KeepView {
     pub scope: String,
     /// The folder, as a path.
     pub folder: String,
-    /// …and as the card shows it: "Pictures › Open Android DeX › Galaxy S24".
+    /// …and as the card shows it: "Pictures › BetterPhoneLink › Galaxy S24".
     pub shown: String,
     pub status: String,
     /// Said beside the status, never instead of it: the folder is inside OneDrive.
@@ -928,9 +928,9 @@ mod tests {
 
     #[test]
     fn only_a_chosen_folder_has_gone() {
-        let default = Path::new("/Users/someone/Pictures/Open Android DeX");
+        let default = Path::new("/Users/someone/Pictures/BetterPhoneLink");
         assert!(root_gone("/Volumes/SD/Photos", Some(default)), "chosen with Change…, now not there");
-        assert!(!root_gone("/Users/someone/Pictures/Open Android DeX", Some(default)), "the default place: made, or can't be saved in");
+        assert!(!root_gone("/Users/someone/Pictures/BetterPhoneLink", Some(default)), "the default place: made, or can't be saved in");
         assert!(!root_gone("", Some(default)), "no folder at all: never one that went");
         assert!(root_gone("/Volumes/SD/Photos", None));
         assert_eq!(words::keeping(&Keeping::CantWrite), "Can't save to this folder. Choose another one.");

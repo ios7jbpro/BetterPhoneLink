@@ -1,8 +1,14 @@
 <div align="center">
 
-<img src="doc/img/logo.png" width="112" height="112" alt="Open Android DeX">
+<img src="doc/img/logo.png" width="112" height="112" alt="BetterPhoneLink">
 
-# Open Android DeX
+# BetterPhoneLink
+
+> **BetterPhoneLink is a fork of [Open Android DeX](https://github.com/dotnetdreamer/open-android-dex)**
+> by Idrees Khan, GPL-3.0-or-later. It changes the desktop app (a tray icon and
+> flyout, phone batteries, a Windows 11 look, and more) and keeps using Open
+> Android DeX's phone app and window daemon as they are. The rest of this page is
+> the original project's, and still calls it Open Android DeX.
 
 ### Your phone is already a computer. This gives it a desktop
 

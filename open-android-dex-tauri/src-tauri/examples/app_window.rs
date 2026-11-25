@@ -65,7 +65,7 @@ fn main() {
         }
     });
     rx.recv_timeout(std::time::Duration::from_secs(15)).expect("the phone's app server did not start");
-    let r = open_android_dex_tauri_lib::app_window_probe(serial, &socket, pkg, &label, None);
+    let r = betterphonelink_lib::app_window_probe(serial, &socket, pkg, &label, None);
     eprintln!("window closed: {r:?}");
     // Said, not just hung up on: a server whose shell only closes waits for its computer to come back.
     if let Some(mut stdin) = child.stdin.take() {

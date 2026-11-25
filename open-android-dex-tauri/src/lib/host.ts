@@ -71,7 +71,7 @@ export const NO_PERMISSIONS_HINT = IS_LINUX
  * service that changes nothing here.
  */
 export const MDNS_HINT = IS_MAC
-  ? "Check System Settings → Privacy & Security → Local Network and make sure Open Android DeX is switched on."
+  ? "Check System Settings → Privacy & Security → Local Network and make sure BetterPhoneLink is switched on."
   : IS_LINUX
     ? "Check that your firewall is not blocking mDNS on UDP port 5353."
     : "";

@@ -86,6 +86,8 @@ function within(work: Promise<unknown>, ms: number): Promise<void> {
 }
 
 const ISSUES_URL = "https://github.com/dotnetdreamer/open-android-dex/issues";
+/** The project this one is built on, whose phone app it uses. */
+const UPSTREAM_URL = "https://github.com/dotnetdreamer/open-android-dex";
 
 /**
  * The phone to open the desktop on: the one asked for, else the first ready one — but on
@@ -114,7 +116,7 @@ function desktopDevice(
 function desktopOptions(d: DeviceInfo): MirrorOptions {
   return {
     serial: d.serial,
-    windowTitle: `${deviceName(d)} — Open Android DeX`,
+    windowTitle: `${deviceName(d)} — BetterPhoneLink`,
     newDisplay: DESKTOP_RES,
     vdNoDecorations: true, // our launcher is the only desktop surface
     maxSize: 0,
@@ -959,10 +961,18 @@ export default function App() {
             >
               Report a problem
             </MenuItem>
+            <MenuItem
+              icon="arrowUpRight"
+              onSelect={pick(() => {
+                openUrl(UPSTREAM_URL).catch((e) => say("Couldn't open the browser", "bad", String(e)));
+              })}
+            >
+              Based on Open Android DeX
+            </MenuItem>
             {version && (
               <p className="flex items-center gap-2 px-2.5 pb-1 pt-1.5 text-[11px] text-[var(--ink-3)]">
                 <img src="/logo.svg" alt="" width={14} height={14} draggable={false} />
-                Open Android DeX {version}
+                BetterPhoneLink {version}
               </p>
             )}
           </>

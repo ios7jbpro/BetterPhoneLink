@@ -49,12 +49,12 @@ use tauri::{AppHandle, Emitter, Manager};
 pub const ARG: &str = "--phone-app";
 
 /// The scheme of the URL a Mac's pinned app opens this app with,
-/// `openandroiddex://app/<phone>/<pkg>` — declared in Info.plist.
-pub const SCHEME: &str = "openandroiddex";
+/// `betterphonelink://app/<phone>/<pkg>` — declared in Info.plist.
+pub const SCHEME: &str = "betterphonelink";
 
 /// This app's identifier (tauri.conf.json): a pinned app's own names begin with it.
 #[cfg_attr(windows, allow(dead_code))]
-const OURS: &str = "com.ccrstech.openandroiddex";
+const OURS: &str = "com.betterphonelink";
 
 /// The window whose showing makes a run an ordinary one.
 const MAIN: &str = "main";
@@ -99,7 +99,7 @@ impl Pin {
         Pin::new(argv.get(i + 1)?, argv.get(i + 2)?)
     }
 
-    /// `openandroiddex://app/<phone>/<pkg>`.
+    /// `betterphonelink://app/<phone>/<pkg>`.
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn from_url(url: &str) -> Option<Pin> {
         let (scheme, rest) = url.split_once("://")?;
@@ -840,8 +840,8 @@ mod desktop {
     use std::path::Path;
 
     /// The keys an entry of ours names its phone app by.
-    pub const PHONE: &str = "X-OpenAndroidDeX-Phone";
-    pub const PACKAGE: &str = "X-OpenAndroidDeX-Package";
+    pub const PHONE: &str = "X-BetterPhoneLink-Phone";
+    pub const PACKAGE: &str = "X-BetterPhoneLink-Package";
 
     /// `pin`'s entry: `id` is the window's app id, which a dock matches it by
     /// (`StartupWMClass` on X11, the file's name on Wayland). Out of the app
@@ -932,7 +932,7 @@ mod desktop {
 /// Where the phone apps kept in the Dock are, under the home folder: the
 /// person's own Applications, where Spotlight finds them too.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const SHIMS: &str = "Applications/Open Android DeX Apps";
+const SHIMS: &str = "Applications/BetterPhoneLink Apps";
 
 /// One phone app's folder there, by package: so its Dock tile still finds it
 /// when the app is renamed. Inside, the app itself, named as it was then.
@@ -1084,10 +1084,10 @@ mod dock {
     pub fn script(pin: &Pin) -> String {
         format!(
             "#!/bin/sh\n\
-             # A phone app kept in the Dock by Open Android DeX, which opens it in a\n\
+             # A phone app kept in the Dock by BetterPhoneLink, which opens it in a\n\
              # window of its own (apps/pin.rs in its source).\n\
              /usr/bin/open -b {OURS} '{url}' --args {ARG} '{phone}' '{pkg}' && exit 0\n\
-             /usr/bin/osascript -e 'display alert \"Open Android DeX is not on this Mac\" message \"Install it again to open your phone apps from the Dock.\"' >/dev/null 2>&1\n\
+             /usr/bin/osascript -e 'display alert \"BetterPhoneLink is not on this Mac\" message \"Install it again to open your phone apps from the Dock.\"' >/dev/null 2>&1\n\
              exit 1\n",
             url = pin.url(),
             phone = pin.phone,
@@ -1211,16 +1211,16 @@ mod tests {
     fn a_pin_goes_through_its_url_and_back() {
         let pin = Pin::new("192.168.1.20:37159", "com.my_app").unwrap();
         let url = pin.url();
-        assert_eq!(url, "openandroiddex://app/192.168.1.20%3A37159/com.my_app");
+        assert_eq!(url, "betterphonelink://app/192.168.1.20%3A37159/com.my_app");
         assert_eq!(Pin::from_url(&url), Some(pin.clone()));
-        assert_eq!(Pin::from_url("OpenAndroidDeX://app/R58T51N3G2X/com.whatsapp/"), Pin::new("R58T51N3G2X", "com.whatsapp"));
-        assert_eq!(Pin::from_url("openandroiddex://app/R58T51N3G2X/com.whatsapp?x=1#y"), Pin::new("R58T51N3G2X", "com.whatsapp"));
+        assert_eq!(Pin::from_url("BetterPhoneLink://app/R58T51N3G2X/com.whatsapp/"), Pin::new("R58T51N3G2X", "com.whatsapp"));
+        assert_eq!(Pin::from_url("betterphonelink://app/R58T51N3G2X/com.whatsapp?x=1#y"), Pin::new("R58T51N3G2X", "com.whatsapp"));
         assert_eq!(Pin::from_args(&argv(&["oadx", &url])), None, "a URL is never taken from a command line");
         assert_eq!(Pin::from_args(&argv(&["oadx", "--phone-app", "192.168.1.20:37159", "com.my_app"])), Some(pin));
         assert_eq!(Pin::from_url("https://app/R58T51N3G2X/com.whatsapp"), None);
-        assert_eq!(Pin::from_url("openandroiddex://desktop/R58T51N3G2X"), None);
-        assert_eq!(Pin::from_url("openandroiddex://app/R58T51N3G2X/com.whats%22app"), None);
-        assert_eq!(Pin::from_url("openandroiddex://app/R58T51N3G2X/com.whatsapp%"), None);
+        assert_eq!(Pin::from_url("betterphonelink://desktop/R58T51N3G2X"), None);
+        assert_eq!(Pin::from_url("betterphonelink://app/R58T51N3G2X/com.whats%22app"), None);
+        assert_eq!(Pin::from_url("betterphonelink://app/R58T51N3G2X/com.whatsapp%"), None);
     }
 
     /// An older pin's adb serial names its phone where that can be known — and
@@ -1264,11 +1264,11 @@ mod tests {
     fn a_desktop_entry_names_its_window_and_how_to_start_it() {
         let pin = Pin::new("R58T51N3G2X", "com.whatsapp").unwrap();
         let id = app_id(&pin.pkg);
-        assert_eq!(id, "com.ccrstech.openandroiddex.app.com.whatsapp");
+        assert_eq!(id, "com.betterphonelink.app.com.whatsapp");
         let text = desktop::entry(&id, "WhatsApp", Path::new("/opt/oadx/open-android-dex"), &pin, Some(Path::new("/home/a/icon.png")));
         assert!(text.starts_with("[Desktop Entry]\n"));
         assert!(text.contains("\nExec=/opt/oadx/open-android-dex --phone-app R58T51N3G2X com.whatsapp\n"));
-        assert!(text.contains("\nStartupWMClass=com.ccrstech.openandroiddex.app.com.whatsapp\n"));
+        assert!(text.contains("\nStartupWMClass=com.betterphonelink.app.com.whatsapp\n"));
         assert!(text.contains("\nIcon=/home/a/icon.png\n"));
         assert!(text.contains("\nNoDisplay=true\n"));
         assert_eq!(desktop::field(&text, "Name").as_deref(), Some("WhatsApp"));
@@ -1305,38 +1305,38 @@ mod tests {
     #[test]
     fn a_dock_app_is_named_and_started_for_its_phone_app() {
         let pin = Pin::new("R58T51N3G2X", "com.my_app").unwrap();
-        assert_eq!(dock::bundle_id(&pin.pkg), "com.ccrstech.openandroiddex.app.com.my-app");
+        assert_eq!(dock::bundle_id(&pin.pkg), "com.betterphonelink.app.com.my-app");
         assert_eq!(dock::file_name("AT&T: Mail/Voice", &pin.pkg), "AT&T MailVoice");
         assert_eq!(dock::file_name(" .hidden ", &pin.pkg), "hidden");
         assert_eq!(dock::file_name("\n", &pin.pkg), "com.my_app");
         let plist = dock::plist("AT&T <Mail>", &pin.pkg);
         assert!(plist.contains("<key>CFBundleName</key>\n\t<string>AT&amp;T &lt;Mail&gt;</string>"));
-        assert!(plist.contains("<key>CFBundleIdentifier</key>\n\t<string>com.ccrstech.openandroiddex.app.com.my-app</string>"));
+        assert!(plist.contains("<key>CFBundleIdentifier</key>\n\t<string>com.betterphonelink.app.com.my-app</string>"));
         assert!(plist.contains("<key>CFBundleExecutable</key>\n\t<string>launch</string>"));
         let script = dock::script(&pin);
         assert!(script.starts_with("#!/bin/sh\n"));
         assert!(script.contains(
-            "/usr/bin/open -b com.ccrstech.openandroiddex 'openandroiddex://app/R58T51N3G2X/com.my_app' --args --phone-app 'R58T51N3G2X' 'com.my_app' && exit 0\n"
+            "/usr/bin/open -b com.betterphonelink 'betterphonelink://app/R58T51N3G2X/com.my_app' --args --phone-app 'R58T51N3G2X' 'com.my_app' && exit 0\n"
         ));
     }
 
     #[test]
     fn a_dock_tile_is_found_however_the_dock_wrote_it() {
-        let path = "/Users/a/Applications/Open Android DeX Apps/com.whatsapp/WhatsApp.app";
+        let path = "/Users/a/Applications/BetterPhoneLink Apps/com.whatsapp/WhatsApp.app";
         let id = dock::bundle_id("com.whatsapp");
-        assert!(dock::tile(path).contains("<string>/Users/a/Applications/Open Android DeX Apps/com.whatsapp/WhatsApp.app</string>"));
+        assert!(dock::tile(path).contains("<string>/Users/a/Applications/BetterPhoneLink Apps/com.whatsapp/WhatsApp.app</string>"));
         assert!(dock::mentions(&format!("\"_CFURLString\" = \"{path}\";"), &id, path));
         assert!(dock::mentions(
-            "\"_CFURLString\" = \"file:///Users/a/Applications/Open%20Android%20DeX%20Apps/com.whatsapp/WhatsApp.app/\";",
+            "\"_CFURLString\" = \"file:///Users/a/Applications/BetterPhoneLink%20Apps/com.whatsapp/WhatsApp.app/\";",
             &id,
             path
         ));
-        assert!(dock::mentions("\"bundle-identifier\" = \"com.ccrstech.openandroiddex.app.com.whatsapp\";", &id, path));
-        assert!(dock::mentions("\"bundle-identifier\" = com.ccrstech.openandroiddex.app.com.whatsapp;", &id, path));
+        assert!(dock::mentions("\"bundle-identifier\" = \"com.betterphonelink.app.com.whatsapp\";", &id, path));
+        assert!(dock::mentions("\"bundle-identifier\" = com.betterphonelink.app.com.whatsapp;", &id, path));
         // WhatsApp Business is another app.
         assert!(!dock::mentions(
-            "\"bundle-identifier\" = \"com.ccrstech.openandroiddex.app.com.whatsapp.w4b\";\n\
-             \"_CFURLString\" = \"file:///Users/a/Applications/Open%20Android%20DeX%20Apps/com.whatsapp.w4b/WhatsApp%20Business.app/\";",
+            "\"bundle-identifier\" = \"com.betterphonelink.app.com.whatsapp.w4b\";\n\
+             \"_CFURLString\" = \"file:///Users/a/Applications/BetterPhoneLink%20Apps/com.whatsapp.w4b/WhatsApp%20Business.app/\";",
             &id,
             path
         ));

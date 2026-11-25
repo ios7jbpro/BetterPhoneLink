@@ -1109,7 +1109,7 @@ define_class!(
     // SAFETY: NSView asks nothing of a subclass that this breaks; AppView has no Drop.
     #[unsafe(super(NSView, NSResponder, NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "OpenAndroidDeXPhoneAppView"]
+    #[name = "BetterPhoneLinkPhoneAppView"]
     #[ivars = Ui]
     struct AppView;
 
@@ -2981,7 +2981,7 @@ thread_local! {
 define_class!(
     // SAFETY: NSObject asks nothing of a subclass that this breaks; a promise has no Drop of its own.
     #[unsafe(super(NSObject))]
-    #[name = "OpenAndroidDeXPhoneFile"]
+    #[name = "BetterPhoneLinkPhoneFile"]
     #[ivars = Promise]
     struct PhoneFile;
 
@@ -3017,7 +3017,7 @@ define_class!(
                 Err(e) => {
                     log::warn!("apps: {} dragged out of its window: {e}", p.name);
                     (p.say)(Some(format!("{} couldn't be copied: {e}", fetch::short(&p.name))), false);
-                    let err = unsafe { NSError::errorWithDomain_code_userInfo(ns_string!("OpenAndroidDeX"), 1, None) };
+                    let err = unsafe { NSError::errorWithDomain_code_userInfo(ns_string!("BetterPhoneLink"), 1, None) };
                     done.call((Retained::as_ptr(&err) as *mut NSError,));
                 }
             }

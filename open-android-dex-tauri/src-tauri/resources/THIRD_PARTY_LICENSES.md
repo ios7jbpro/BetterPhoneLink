@@ -1,10 +1,13 @@
-# Third-party software bundled with Open Android DeX
+# Third-party software bundled with BetterPhoneLink
 
-Open Android DeX itself is copyright © 2026 Idrees Khan and is distributed under
-the **GNU General Public License, version 3 or later**. The works listed below
-are independent projects distributed alongside it — in `resources/bin` on the
-host, and inside the launcher APK on the phone. Each keeps its own licence and
-its own copyright holders; none of them is a work of this project.
+BetterPhoneLink is a fork of **Open Android DeX**
+(https://github.com/dotnetdreamer/open-android-dex), copyright © 2026 Idrees
+Khan, and uses its phone-side launcher app and window daemon unchanged. Both
+Open Android DeX and the modifications made in BetterPhoneLink are distributed
+under the **GNU General Public License, version 3 or later**. The works listed
+below are independent projects distributed alongside it — in `resources/bin` on
+the host, and inside the launcher APK on the phone. Each keeps its own licence
+and its own copyright holders; none of them is a work of this project.
 
 ---
 

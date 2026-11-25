@@ -1,8 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Open Android DeX",
+  "productName": "BetterPhoneLink",
+  "mainBinaryName": "BetterPhoneLink",
   "version": "0.3.37",
-  "identifier": "com.ccrstech.openandroiddex",
+  "identifier": "com.betterphonelink",
   "build": {
     "beforeDevCommand": "npm run apk && npm run dev",
     "devUrl": "http://localhost:1420",
@@ -12,7 +13,7 @@
   "app": {
     "windows": [
       {
-        "title": "Open Android DeX",
+        "title": "BetterPhoneLink",
         "width": 720,
         "height": 640,
         "minWidth": 600,
@@ -46,7 +47,7 @@
       "resources/THIRD_PARTY_LICENSES.md"
     ],
     "publisher": "Idrees Khan",
-    "copyright": "Copyright (C) 2026 Idrees Khan",
+    "copyright": "Copyright (C) 2026 Idrees Khan (Open Android DeX) and BetterPhoneLink contributors",
     "license": "GPL-3.0-or-later",
     "licenseFile": "../../LICENSE",
     "homepage": "https://github.com/dotnetdreamer/open-android-dex",

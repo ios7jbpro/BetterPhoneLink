@@ -479,7 +479,7 @@ pub async fn pmos_pair(app: AppHandle, user: String, password: String) -> Result
     if arch != "aarch64" {
         hang_up(&ssh).await;
         return Err(format!(
-            "This phone's processor ({}) isn't supported yet: Open Android DeX works with 64-bit ARM phones.",
+            "This phone's processor ({}) isn't supported yet: BetterPhoneLink works with 64-bit ARM phones.",
             if arch.is_empty() { "unknown" } else { arch }
         ));
     }
@@ -769,7 +769,7 @@ async fn deploy(ssh: &Handle<Pin>) -> Result<(), String> {
         );
         let ran = run(ssh, &put, Some(HELPER), Duration::from_secs(60)).await?;
         if ran.code != Some(0) {
-            return Err(format!("Couldn't put Open Android DeX's helper on the phone: {}", ran.err.trim()));
+            return Err(format!("Couldn't put BetterPhoneLink's helper on the phone: {}", ran.err.trim()));
         }
     }
     if !home.is_empty() {

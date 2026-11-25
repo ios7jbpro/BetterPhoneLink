@@ -206,9 +206,9 @@ fn accessibility_available() -> bool {
 
 /// The message shown when the frame commands are refused. Written for the
 /// person who pressed the button, not for the log.
-const NEEDS_ACCESSIBILITY: &str = "macOS has not given Open Android DeX permission to control \
+const NEEDS_ACCESSIBILITY: &str = "macOS has not given BetterPhoneLink permission to control \
      other apps' windows. Open System Settings → Privacy & Security → Accessibility, switch \
-     Open Android DeX on, then try again.";
+     BetterPhoneLink on, then try again.";
 
 fn require_accessibility() -> Result<(), String> {
     if accessibility_granted() {

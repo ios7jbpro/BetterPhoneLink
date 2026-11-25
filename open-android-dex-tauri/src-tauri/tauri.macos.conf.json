@@ -3,7 +3,7 @@
   "app": {
     "windows": [
       {
-        "title": "Open Android DeX",
+        "title": "BetterPhoneLink",
         "width": 720,
         "height": 640,
         "minWidth": 600,

@@ -172,7 +172,7 @@ export function PmosApps({ phone, say }: { phone: PmosPhone; say: Say }) {
         </Centered>
       ) : !apps ? (
         <Centered spinner title="Getting the phone's apps…">
-          The first time takes a moment while Open Android DeX sets itself up on the phone.
+          The first time takes a moment while BetterPhoneLink sets itself up on the phone.
         </Centered>
       ) : shown.length === 0 ? (
         <Centered icon="search" title={query.trim() ? `Nothing called “${query.trim()}”` : "No apps on the phone"}>

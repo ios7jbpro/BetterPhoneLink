@@ -47,11 +47,11 @@ pub fn ready() -> bool {
 
 /// At start: the icon and its menu, and the flyout, hidden.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "Open Open Android DeX", true, None::<&str>)?;
+    let show = MenuItem::with_id(app, "show", "Open BetterPhoneLink", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &quit])?;
     let mut icon = TrayIconBuilder::with_id("main")
-        .tooltip("Open Android DeX")
+        .tooltip("BetterPhoneLink")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
@@ -80,7 +80,7 @@ fn flyout(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         return Ok(w);
     }
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#tray=1".into()))
-        .title("Open Android DeX")
+        .title("BetterPhoneLink")
         .inner_size(WIDTH, HEIGHT)
         .decorations(false)
         .transparent(true)

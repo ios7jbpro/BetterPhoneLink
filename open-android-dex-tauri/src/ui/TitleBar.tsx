@@ -39,7 +39,7 @@ export function TitleBar({
     <header data-tauri-drag-region="deep" className="titlebar">
       <div className={`pointer-events-none flex min-w-0 flex-1 items-center gap-2 ${TITLEBAR_LEAD}`}>
         <img src="/logo.svg" alt="" width={16} height={16} className="shrink-0" draggable={false} />
-        <span className="titlebar-name truncate">Open Android DeX</span>
+        <span className="titlebar-name truncate">BetterPhoneLink</span>
         {phone && <div className="pointer-events-auto flex min-w-0">{phone}</div>}
       </div>
       <Segmented
