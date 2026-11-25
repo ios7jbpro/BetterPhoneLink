@@ -1,0 +1,277 @@
+//! The tray icon, and the flyout a click on it opens.
+//!
+//! Closing the main window hides it here instead of quitting (quit.rs), so this
+//! is what the app is while its window is away: an icon, a right-click menu to
+//! bring the window back or to quit, and on a left click a small flyout with
+//! the phone's five most used apps and its last three notifications. Clicking
+//! one opens that app's window, or the app at that notification, directly.
+//!
+//! The flyout is a window of its own, made once at start and kept hidden
+//! (`#tray`, TrayFlyout.tsx): a page that is already loaded shows at once. It
+//! hides when it loses focus, as every flyout does.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+
+use crate::{adb, apps, notifications};
+
+/// The flyout's window.
+const LABEL: &str = "tray";
+/// The page, in logical pixels: the card and the room around it for its shadow.
+const WIDTH: f64 = 384.0;
+const HEIGHT: f64 = 492.0;
+/// Between the flyout and the icon it came from.
+const GAP: f64 = 6.0;
+/// How many apps and notifications it lists.
+const APPS: usize = 5;
+const NOTES: usize = 3;
+/// A click on the icon within this long of the flyout hiding itself is the click
+/// that hid it (the press took its focus away), not a second one that opens it.
+const JUST_HID: Duration = Duration::from_millis(300);
+
+/// The icon exists: the window can be hidden to it and brought back from it.
+static READY: AtomicBool = AtomicBool::new(false);
+static HID_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Whether closing the main window may hide it: there is an icon to bring it back from.
+pub fn ready() -> bool {
+    READY.load(Ordering::SeqCst)
+}
+
+/// At start: the icon and its menu, and the flyout, hidden.
+pub fn setup(app: &AppHandle) -> tauri::Result<()> {
+    let show = MenuItem::with_id(app, "show", "Open Open Android DeX", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let mut icon = TrayIconBuilder::with_id("main")
+        .tooltip("Open Android DeX")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "show" => apps::pin::show_main(app),
+            "quit" => crate::quit::request_quit(app),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, position, .. } = event {
+                toggle(tray.app_handle(), rect, position);
+            }
+        });
+    if let Some(image) = app.default_window_icon() {
+        icon = icon.icon(image.clone());
+    }
+    icon.build(app)?;
+    flyout(app)?;
+    READY.store(true, Ordering::SeqCst);
+    log::info!("tray: the icon is up");
+    Ok(())
+}
+
+/// The flyout's window, made if it is not there.
+fn flyout(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        return Ok(w);
+    }
+    WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html#tray=1".into()))
+        .title("Open Android DeX")
+        .inner_size(WIDTH, HEIGHT)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .focused(false)
+        .build()
+}
+
+/// The flyout lost the keys: it goes. Called for every window's focus change.
+pub fn focus_changed(window: &tauri::Window, focused: bool) {
+    if window.label() != LABEL || focused {
+        return;
+    }
+    if window.is_visible().unwrap_or(false) {
+        let _ = window.hide();
+        *HID_AT.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    }
+}
+
+fn hide(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.hide();
+    }
+}
+
+/// A left click on the icon: the flyout, above it (or below, for a taskbar at the top).
+fn toggle(app: &AppHandle, rect: tauri::Rect, cursor: PhysicalPosition<f64>) {
+    let Ok(w) = flyout(app) else { return };
+    if w.is_visible().unwrap_or(false) {
+        let _ = w.hide();
+        return;
+    }
+    if HID_AT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < JUST_HID) {
+        return;
+    }
+    let icon_at = rect.position.to_physical::<f64>(1.0);
+    let icon_size = rect.size.to_physical::<f64>(1.0);
+    // The icon's own box when the system says it; else the pointer, which just clicked it.
+    let (cx, top, bottom) = if icon_size.width > 0.0 {
+        (icon_at.x + icon_size.width / 2.0, icon_at.y, icon_at.y + icon_size.height)
+    } else {
+        (cursor.x, cursor.y, cursor.y)
+    };
+    let _ = w.set_size(LogicalSize::new(WIDTH, HEIGHT));
+    let monitor = app.monitor_from_point(cx, top).ok().flatten().or_else(|| app.primary_monitor().ok().flatten());
+    let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
+    let (width, height) = (WIDTH * scale, HEIGHT * scale);
+    let gap = GAP * scale;
+    let (x, y) = match &monitor {
+        Some(m) => {
+            let (mx, my) = (f64::from(m.position().x), f64::from(m.position().y));
+            let (mw, mh) = (f64::from(m.size().width), f64::from(m.size().height));
+            let x = (cx - width / 2.0).clamp(mx, (mx + mw - width).max(mx));
+            // Above the icon when it is in the lower half of the screen, which is where a taskbar is.
+            let y = if top > my + mh / 2.0 { top - height - gap } else { bottom + gap };
+            (x, y.clamp(my, (my + mh - height).max(my)))
+        }
+        None => (cx - width / 2.0, top - height - gap),
+    };
+    let _ = w.set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+    let _ = w.show();
+    let _ = w.set_focus();
+    let _ = app.emit_to(LABEL, "tray:show", ());
+}
+
+// ── what the flyout shows ──
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayPhone {
+    /// The phone's own serial: what its apps and notifications are kept under.
+    pub phone: String,
+    /// The serial adb reaches it by now, for its battery.
+    pub serial: String,
+    pub name: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayApp {
+    pub pkg: String,
+    pub label: String,
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayNote {
+    pub phone: String,
+    pub phone_name: String,
+    pub key: String,
+    pub pkg: String,
+    pub app: String,
+    pub title: String,
+    pub text: String,
+    pub when: i64,
+    pub icon: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TraySummary {
+    /// The phone whose apps are listed: the one used last of those attached.
+    pub phone: Option<TrayPhone>,
+    /// How many phones are attached: with more than one, a notification names its phone.
+    pub phones: usize,
+    pub apps: Vec<TrayApp>,
+    pub notifications: Vec<TrayNote>,
+}
+
+fn icon_of(app: &AppHandle, phone: &str, pkg: &str) -> Option<String> {
+    apps::icons::newest(app, phone, pkg).map(|(_, png)| apps::icons::data_url(&png))
+}
+
+/// What the flyout lists now.
+#[tauri::command(async)]
+pub fn tray_summary(app: AppHandle) -> TraySummary {
+    let devices = adb::recent_devices(&app, Duration::from_secs(3));
+    let mut phones: Vec<(String, String)> = Vec::new();
+    for d in devices.iter().filter(|d| d.state == "device") {
+        let id = apps::phone_id(d);
+        if !phones.iter().any(|(p, _)| *p == id) {
+            phones.push((id, apps::device_name(d)));
+        }
+    }
+    // The phone used last; the first one attached when none has been used yet.
+    let chosen = phones.iter().rev().max_by_key(|(id, _)| apps::usage::last_used(&app, id)).cloned();
+    let listed = chosen.as_ref().map(|(id, _)| id.as_str()).map(|id| {
+        apps::usage::top(&app, id, APPS)
+            .into_iter()
+            .map(|(pkg, e)| TrayApp {
+                icon: icon_of(&app, id, &pkg),
+                label: if e.label.is_empty() { pkg.clone() } else { e.label },
+                pkg,
+            })
+            .collect()
+    });
+    let notes = notifications::recent(NOTES)
+        .into_iter()
+        .map(|n| TrayNote {
+            phone_name: phones.iter().find(|(p, _)| *p == n.phone).map(|(_, name)| name.clone()).unwrap_or_default(),
+            icon: icon_of(&app, &n.phone, &n.pkg),
+            phone: n.phone,
+            key: n.key,
+            pkg: n.pkg,
+            app: n.app,
+            title: n.title,
+            text: n.text,
+            when: n.when,
+        })
+        .collect();
+    TraySummary {
+        phones: phones.len(),
+        phone: chosen.map(|(phone, name)| TrayPhone {
+            serial: apps::best_serial(&devices, &phone).unwrap_or_default(),
+            phone,
+            name,
+        }),
+        apps: listed.unwrap_or_default(),
+        notifications: notes,
+    }
+}
+
+/// An app of the flyout, clicked: its window, as the Apps tab opens it.
+#[tauri::command(async)]
+pub fn tray_open_app(app: AppHandle, phone: String, pkg: String) -> Result<(), String> {
+    hide(&app);
+    let devices = adb::recent_devices(&app, Duration::from_secs(3));
+    let serial = apps::best_serial(&devices, &phone).ok_or("That phone is not connected.")?;
+    apps::apps_open(app, serial, pkg, None)
+}
+
+/// A notification of the flyout, clicked: its app's window, at that notification.
+#[tauri::command]
+pub fn tray_open_notification(app: AppHandle, phone: String, key: String) {
+    hide(&app);
+    notifications::open_item(&app, &phone, &key);
+}
+
+/// The button at the foot: the main window, back.
+#[tauri::command]
+pub fn tray_show_main(app: AppHandle) {
+    hide(&app);
+    apps::pin::show_main(&app);
+}
+
+/// Escape, or a click on nothing: the flyout goes.
+#[tauri::command]
+pub fn tray_hide(app: AppHandle) {
+    hide(&app);
+}

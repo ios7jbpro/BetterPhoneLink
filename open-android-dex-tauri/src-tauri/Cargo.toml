@@ -19,7 +19,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2.7", features = [] }
 
 [dependencies]
-tauri = { version = "2.12", features = [] }
+tauri = { version = "2.12", features = ["tray-icon"] }
 # The bundled launcher's hash, to tell a phone already running that build (adb.rs).
 sha2 = "0.10"
 tauri-plugin-opener = "2"

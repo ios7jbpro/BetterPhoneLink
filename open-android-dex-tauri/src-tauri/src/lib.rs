@@ -20,6 +20,7 @@ mod scrcpy;
 mod send;
 mod shell;
 mod transfer;
+mod tray;
 mod wireless;
 mod wm;
 
@@ -184,12 +185,19 @@ pub fn run() {
             send::keep::keep_choose,
             send::keep::keep_show,
             quit::app_close_seen,
-            quit::app_close_answer
+            quit::app_close_answer,
+            tray::tray_summary,
+            tray::tray_open_app,
+            tray::tray_open_notification,
+            tray::tray_show_main,
+            tray::tray_hide
         ])
         .on_window_event(|window, event| match event {
             // The main window's close is the app's: it asks first when that
             // would end a desktop or a phone app's window (quit.rs).
             tauri::WindowEvent::CloseRequested { api, .. } => quit::close_requested(window, api),
+            // The tray's flyout goes when it loses the keys.
+            tauri::WindowEvent::Focused(focused) => tray::focus_changed(window, *focused),
             // A phone's desktop window takes its local port and its tunnel with it.
             tauri::WindowEvent::Destroyed => {
                 remote_desktop::window_closed(window.label());
@@ -203,6 +211,10 @@ pub fn run() {
             // app started this run: then that app's window is all there is to
             // see, and this one waits until it is wanted (apps/pin.rs).
             apps::pin::start(&app.handle().clone(), &argv)?;
+            // The tray icon and its flyout. Without them the window's close is a quit, as it was.
+            if let Err(e) = tray::setup(&app.handle().clone()) {
+                log::warn!("tray: no icon ({e}); the window's close quits");
+            }
             diag::log_startup(&app.handle().clone());
             // The desktop's window is opened at the exact size of its content,
             // which on a Mac means knowing the title bar above it — and AppKit

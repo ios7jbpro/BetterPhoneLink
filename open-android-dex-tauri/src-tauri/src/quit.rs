@@ -1,9 +1,12 @@
-//! Closing the main window quits the app, and everything it has open goes
-//! with it: every phone's desktop, every phone app's window here, every Linux
-//! desktop. Its close button is one click, beside Minimize, and a person who
-//! hit it by accident with a desktop and two apps open lost all three at once
-//! (2026-10-31). So with something open the close waits for a word first: the
-//! window asks (ClosePrompt.tsx), and the app quits only if told to.
+//! Closing the main window hides it to the tray (tray.rs) and the app keeps
+//! running, everything it has open with it. Quitting is the tray menu's, and
+//! that is what asks: it ends everything the app has open — every phone's
+//! desktop, every phone app's window here, every Linux desktop — and a person
+//! who hit the close button by accident with a desktop and two apps open once
+//! lost all three at once (2026-10-31). So with something open a quit waits for
+//! a word first: the window asks (ClosePrompt.tsx), and the app quits only if
+//! told to. Where there is no tray icon to bring the window back from, the
+//! close button is a quit, and asks the same way.
 //!
 //! The question is the page's to draw, but this side holds the close. A page
 //! that cannot answer, its webview hung, must not leave a window that will
@@ -113,15 +116,27 @@ fn ask() -> std::sync::MutexGuard<'static, Ask> {
     ASK.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// A window was asked to close. The main window's close is held, and what is
-/// open decides it: nothing, and the app quits as before; something, and the
-/// window asks.
+/// A window was asked to close. The main window's close is held: with a tray
+/// icon to bring it back from, the window only hides; without one, what is open
+/// decides it — nothing, and the app quits as before; something, and the window
+/// asks.
 pub fn close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
     if window.label() != MAIN || ask().quitting {
         return;
     }
     api.prevent_close();
-    let app = window.app_handle().clone();
+    if crate::tray::ready() {
+        let _ = window.hide();
+        log::info!("close: hidden to the tray; the app keeps running");
+        return;
+    }
+    request_quit(window.app_handle());
+}
+
+/// The app is to quit: at once if nothing is open that it would end, else after
+/// the window has asked.
+pub(crate) fn request_quit(app: &AppHandle) {
+    let app = app.clone();
     thread::spawn(move || ask_or_quit(&app));
 }
 

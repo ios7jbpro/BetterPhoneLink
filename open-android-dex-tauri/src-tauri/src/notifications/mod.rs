@@ -1860,6 +1860,82 @@ fn phone_name(phone: &str) -> String {
     state().phones.get(phone).map(|p| p.name.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| "Your phone".into())
 }
 
+// ── the tray flyout's list ──
+
+/// One notification on a phone now, for the tray flyout.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Recent {
+    pub phone: String,
+    pub key: String,
+    pub pkg: String,
+    pub app: String,
+    pub title: String,
+    pub text: String,
+    pub when: i64,
+}
+
+/// Categories of what is going on rather than what was said: playback controls, a
+/// download's progress, a running service, a device's status. They would crowd out
+/// the messages a list of the latest is for.
+const ONGOING: [&str; 5] = ["transport", "progress", "service", "status", "sys"];
+
+/// Whether a notification belongs in a list of the latest.
+fn listable(item: &Item) -> bool {
+    !item.test && !(item.title.is_empty() && item.text.is_empty()) && !ONGOING.contains(&item.category.as_str())
+}
+
+/// The `n` newest notifications on the phones that are attached, from apps that
+/// are not turned off here.
+pub(crate) fn recent(n: usize) -> Vec<Recent> {
+    let st = state();
+    let mut all: Vec<Recent> = st
+        .phones
+        .iter()
+        .filter(|(_, p)| p.attached)
+        .flat_map(|(phone, p)| {
+            p.active.values().filter(|i| listable(i) && !muted(&st.settings, &i.pkg)).map(move |i| Recent {
+                phone: phone.clone(),
+                key: i.key.clone(),
+                pkg: i.pkg.clone(),
+                app: if i.app.is_empty() { i.pkg.clone() } else { i.app.clone() },
+                title: i.title.clone(),
+                text: i.text.clone(),
+                when: i.when,
+            })
+        })
+        .collect();
+    all.sort_by(|a, b| b.when.cmp(&a.when).then(a.key.cmp(&b.key)));
+    all.truncate(n);
+    all
+}
+
+/// Open what notification `key` of `phone` is about, as a click on its toast would:
+/// in a window of its own here, at the conversation. Gone from the phone by now, it
+/// does nothing.
+pub(crate) fn open_item(app: &AppHandle, phone: &str, key: &str) {
+    let item = state().phones.get(phone).and_then(|p| p.active.get(key).cloned());
+    let Some(item) = item else {
+        log::info!("notifications [{phone}] a click on one that has gone from the phone ({key})");
+        return;
+    };
+    let shown = Shown {
+        phone: phone.to_string(),
+        kind: Kind::Message,
+        from: From::Phone {
+            pkg: item.pkg.clone(),
+            label: if item.app.is_empty() { item.pkg.clone() } else { item.app.clone() },
+            icon: None,
+        },
+        item,
+        group: String::new(),
+        avatar: None,
+    };
+    let server = host::of_phone(phone);
+    let app = app.clone();
+    // Opening a window takes a while: not on the caller's thread.
+    std::thread::spawn(move || open(&app, &shown, server));
+}
+
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -1867,6 +1943,17 @@ fn now_ms() -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_of_the_latest_leaves_out_what_is_only_going_on() {
+        let said = Item { title: "Mom".into(), text: "Hi".into(), category: "msg".into(), ..Default::default() };
+        assert!(listable(&said));
+        assert!(listable(&Item { category: String::new(), ..said.clone() }), "no category is a message");
+        assert!(!listable(&Item { category: "transport".into(), ..said.clone() }), "playback controls");
+        assert!(!listable(&Item { category: "progress".into(), ..said.clone() }), "a download");
+        assert!(!listable(&Item { title: String::new(), text: String::new(), ..said.clone() }), "nothing said");
+        assert!(!listable(&Item { test: true, ..said }), "a test");
+    }
 
     fn whatsapp() -> Item {
         Item {

@@ -56,6 +56,7 @@ mod shape;
 pub(crate) mod shared;
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod sound;
+pub(crate) mod usage;
 #[cfg(windows)]
 mod win;
 mod wire;
@@ -730,6 +731,8 @@ fn open_new(
         game: Some(game::Session::new(app, id, pkg, &row.label)),
     };
     open_window(app, serial, phone, pkg, &row.label, spec, since, opening)?;
+    // Counted for the tray flyout's "most used".
+    usage::record(app, phone, pkg, &row.label);
     // Its pin, if it has one, opens it from this phone from now on.
     if let Some(p) = &pinned {
         pin::opened(app, p);

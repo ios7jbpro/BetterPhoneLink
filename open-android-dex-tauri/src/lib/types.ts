@@ -28,6 +28,27 @@ export interface Battery {
   temperature?: number | null;
 }
 
+/** What the tray's flyout lists (src-tauri/src/tray.rs). */
+export interface TraySummary {
+  /** The phone whose apps are listed: the one used last of those attached. */
+  phone: { phone: string; serial: string; name: string } | null;
+  /** How many phones are attached: with more than one, a notification names its phone. */
+  phones: number;
+  apps: { pkg: string; label: string; icon: string | null }[];
+  notifications: {
+    phone: string;
+    phoneName: string;
+    key: string;
+    pkg: string;
+    app: string;
+    title: string;
+    text: string;
+    /** When it was posted, in ms since the epoch. */
+    when: number;
+    icon: string | null;
+  }[];
+}
+
 // ── Wireless ────────────────────────────────────────────────────────────
 
 /** A phone that has been reached over Wi-Fi. */

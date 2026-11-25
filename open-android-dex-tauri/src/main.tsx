@@ -5,6 +5,7 @@ import { DesktopRouter } from "./features/remote/DesktopRouter";
 import { PhoneWindow } from "./features/remote/phone/PhoneWindow";
 import { GameEditor } from "./features/game/GameEditor";
 import { PmosDesktop } from "./features/pmos/PmosDesktop";
+import { TrayFlyout } from "./features/tray/TrayFlyout";
 import "./index.css";
 
 // A phone's desktop window loads this same page with the phone in its hash
@@ -17,10 +18,15 @@ const game = new URLSearchParams(window.location.hash.slice(1)).get("game");
 const pmos = new URLSearchParams(window.location.hash.slice(1)).get("pmos");
 // A phone's own screen, Remote desktop (remote_desktop.rs, remote_open_phone).
 const phone = new URLSearchParams(window.location.hash.slice(1)).get("phone");
+// The tray icon's flyout (tray.rs): a transparent window, so the page draws no background of its own.
+const tray = new URLSearchParams(window.location.hash.slice(1)).get("tray");
+if (tray) document.documentElement.classList.add("tray");
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    {desktop ? (
+    {tray ? (
+      <TrayFlyout />
+    ) : desktop ? (
       <DesktopRouter phoneId={desktop} />
     ) : game ? (
       <GameEditor id={game} />
