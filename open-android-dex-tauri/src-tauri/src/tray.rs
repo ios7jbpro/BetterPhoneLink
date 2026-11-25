@@ -3,8 +3,9 @@
 //! Closing the main window hides it here instead of quitting (quit.rs), so this
 //! is what the app is while its window is away: an icon, a right-click menu to
 //! bring the window back or to quit, and on a left click a small flyout with
-//! the phone's five most used apps and its last three notifications. Clicking
-//! one opens that app's window, or the app at that notification, directly.
+//! each phone's five most used apps and the last three notifications of them
+//! all. Clicking one opens that app's window, or the app at that notification,
+//! directly.
 //!
 //! The flyout is a window of its own, made once at start and kept hidden
 //! (`#tray`, TrayFlyout.tsx): a page that is already loaded shows at once. It
@@ -159,6 +160,8 @@ pub struct TrayPhone {
     /// The serial adb reaches it by now, for its battery.
     pub serial: String,
     pub name: String,
+    /// The apps of this phone opened most.
+    pub apps: Vec<TrayApp>,
 }
 
 #[derive(Debug, Serialize)]
@@ -186,11 +189,11 @@ pub struct TrayNote {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TraySummary {
-    /// The phone whose apps are listed: the one used last of those attached.
-    pub phone: Option<TrayPhone>,
-    /// How many phones are attached: with more than one, a notification names its phone.
-    pub phones: usize,
-    pub apps: Vec<TrayApp>,
+    /// Every phone attached, once each, with its most used apps.
+    pub phones: Vec<TrayPhone>,
+    /// The one used last (its `phone`): the flyout opens on it. None while none has been used.
+    pub last: Option<String>,
+    /// The latest, from every phone: with more than one phone, each names its own.
     pub notifications: Vec<TrayNote>,
 }
 
@@ -209,18 +212,29 @@ pub fn tray_summary(app: AppHandle) -> TraySummary {
             phones.push((id, apps::device_name(d)));
         }
     }
-    // The phone used last; the first one attached when none has been used yet.
-    let chosen = phones.iter().rev().max_by_key(|(id, _)| apps::usage::last_used(&app, id)).cloned();
-    let listed = chosen.as_ref().map(|(id, _)| id.as_str()).map(|id| {
-        apps::usage::top(&app, id, APPS)
-            .into_iter()
-            .map(|(pkg, e)| TrayApp {
-                icon: icon_of(&app, id, &pkg),
-                label: if e.label.is_empty() { pkg.clone() } else { e.label },
-                pkg,
-            })
-            .collect()
-    });
+    // The phone used last, which the flyout opens on; none if no phone's app was ever opened.
+    let last = phones
+        .iter()
+        .map(|(id, _)| (apps::usage::last_used(&app, id), id))
+        .filter(|(at, _)| *at > 0)
+        .max_by_key(|(at, _)| *at)
+        .map(|(_, id)| id.clone());
+    let listed: Vec<TrayPhone> = phones
+        .iter()
+        .map(|(id, name)| TrayPhone {
+            serial: apps::best_serial(&devices, id).unwrap_or_default(),
+            phone: id.clone(),
+            name: name.clone(),
+            apps: apps::usage::top(&app, id, APPS)
+                .into_iter()
+                .map(|(pkg, e)| TrayApp {
+                    icon: icon_of(&app, id, &pkg),
+                    label: if e.label.is_empty() { pkg.clone() } else { e.label },
+                    pkg,
+                })
+                .collect(),
+        })
+        .collect();
     let notes = notifications::recent(NOTES)
         .into_iter()
         .map(|n| TrayNote {
@@ -235,16 +249,7 @@ pub fn tray_summary(app: AppHandle) -> TraySummary {
             when: n.when,
         })
         .collect();
-    TraySummary {
-        phones: phones.len(),
-        phone: chosen.map(|(phone, name)| TrayPhone {
-            serial: apps::best_serial(&devices, &phone).unwrap_or_default(),
-            phone,
-            name,
-        }),
-        apps: listed.unwrap_or_default(),
-        notifications: notes,
-    }
+    TraySummary { phones: listed, last, notifications: notes }
 }
 
 /// An app of the flyout, clicked: its window, as the Apps tab opens it.

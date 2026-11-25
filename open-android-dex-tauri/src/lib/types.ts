@@ -30,11 +30,18 @@ export interface Battery {
 
 /** What the tray's flyout lists (src-tauri/src/tray.rs). */
 export interface TraySummary {
-  /** The phone whose apps are listed: the one used last of those attached. */
-  phone: { phone: string; serial: string; name: string } | null;
-  /** How many phones are attached: with more than one, a notification names its phone. */
-  phones: number;
-  apps: { pkg: string; label: string; icon: string | null }[];
+  /** Every phone attached, once each, with the apps of it opened most. */
+  phones: {
+    /** The phone's own serial. */
+    phone: string;
+    /** What adb reaches it by now: its battery is asked for under it. */
+    serial: string;
+    name: string;
+    apps: { pkg: string; label: string; icon: string | null }[];
+  }[];
+  /** The phone (its `phone`) used last: the flyout opens on it. */
+  last: string | null;
+  /** The latest, from every phone. */
   notifications: {
     phone: string;
     phoneName: string;

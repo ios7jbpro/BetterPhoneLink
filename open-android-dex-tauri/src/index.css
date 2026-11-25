@@ -1567,6 +1567,53 @@
     padding: 13px 14px 12px;
     box-shadow: 0 1px 0 var(--line);
   }
+  /* With more than one phone: a tab to each, with its battery, along the top.
+     Windows 11's pivot: the chosen one is filled, with the accent bar under it. */
+  .tray-phones {
+    display: flex;
+    gap: 2px;
+    padding: 8px 8px 7px;
+    overflow-x: auto;
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .tray-phone {
+    position: relative;
+    display: inline-flex;
+    min-width: 0;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: var(--r-sm);
+    font-size: 12.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--ink-3);
+    transition:
+      background 83ms linear,
+      color 83ms linear;
+  }
+  .tray-phone:hover {
+    background: var(--surface-2);
+    color: var(--ink-2);
+  }
+  .tray-phone[aria-selected="true"] {
+    background: var(--surface-2);
+    color: var(--ink-1);
+  }
+  .tray-phone[aria-selected="true"]::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 16px;
+    height: 3px;
+    margin-left: -8px;
+    border-radius: 2px;
+    background: var(--accent);
+  }
   .tray-section {
     padding: 11px 12px 6px;
   }
