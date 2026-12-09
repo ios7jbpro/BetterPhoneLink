@@ -124,7 +124,7 @@ export function WirelessPanel({
   onConnected,
 }: {
   devices: DeviceInfo[];
-  /** A phone is reachable over Wi-Fi — launch the desktop on this serial. */
+  /** A phone is now reachable over Wi-Fi on this serial. */
   onConnected: (result: WirelessResult) => void;
 }) {
   const [way, setWay] = useState<Way>("usb");
@@ -447,9 +447,11 @@ export function WirelessPanel({
               <div className="flex flex-col gap-3">
                 <p className="body">The simplest way, and it works on every Android phone:</p>
                 <ol className="howto">
-                  <li>Connect your phone with a USB cable. Its desktop opens.</li>
+                  <li>Connect your phone with a USB cable.</li>
                   <li>
-                    Choose <P>Go wireless</P> on the screen that appears here.
+                    {IS_WINDOWS
+                      ? <>Choose <P>Set up Wi‑Fi</P> under <P>Wi‑Fi</P>.</>
+                      : <>Choose <P>Go wireless</P> on the screen that appears here.</>}
                   </li>
                   <li>Unplug the cable. From then on it connects over Wi‑Fi, until the phone restarts.</li>
                 </ol>

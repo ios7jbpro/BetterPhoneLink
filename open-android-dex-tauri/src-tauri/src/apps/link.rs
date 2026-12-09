@@ -32,6 +32,8 @@ use serde_json::{json, Value};
 
 use super::{adbsock, fetch, shape, sound, wire};
 
+pub const UNLOCK_ON_PHONE: &str = "Unlock your phone on its lock screen to continue.";
+
 /// What a window is opened with.
 pub struct Spec {
     pub id: u64,
@@ -228,6 +230,8 @@ pub trait Surface: Send + Sync {
     fn named(&self, name: &str);
     /// A line to show in the window while it has no picture, or none.
     fn say(&self, text: Option<String>);
+    /// System UI's lock screen is covering the app on this window's display.
+    fn keyguard(&self, _showing: bool) {}
     /// How the window reaches its phone now, for its title bar: "USB" or "Wi‑Fi".
     fn way(&self, via: &str);
     /// A short note in the window — where the sound went, how far a dropped
@@ -249,6 +253,8 @@ pub trait Surface: Send + Sync {
 pub trait Host: Send + Sync {
     /// The window's news: its first picture, a failure, its end.
     fn event(&self, e: Event);
+    /// Android is still waiting for credentials, and its own screen can be mirrored.
+    fn unlock_display(&self, _owner: UnlockOwner) {}
     /// This computer's clipboard for the phone, if it changed since either
     /// side last handed it over: on coming to the front, and before a paste.
     fn clipboard(&self) -> Option<String>;
@@ -326,6 +332,21 @@ pub struct Link {
     /// new key frame comes. A picture that does not change sends nothing, and
     /// many games stop drawing once their window loses the keyboard.
     last_still: Mutex<Option<Gop>>,
+}
+
+/// A temporary Phone display belongs to this credential prompt on this app's connection.
+#[derive(Clone, Debug)]
+pub struct UnlockOwner {
+    credentials: Weak<()>,
+    link: Weak<Link>,
+    generation: u64,
+}
+
+impl UnlockOwner {
+    pub fn active(&self) -> bool {
+        self.credentials.strong_count() != 0
+            && self.link.upgrade().is_some_and(|link| !link.closing() && link.generation() == self.generation)
+    }
 }
 
 /// A key frame with the configuration it came with, and the frames after it.
@@ -822,7 +843,7 @@ fn serve(
 }
 
 fn read_loop(
-    link: &Link,
+    link: &Arc<Link>,
     surface: &dyn Surface,
     mut stream: TcpStream,
     ack: Option<Sender<Vec<u8>>>,
@@ -836,6 +857,8 @@ fn read_loop(
     // a wake-up on both ends. Until the phone says, as a phone that never says.
     let mut paced = true;
     let mut said_stats = Instant::now();
+    let mut blocked = false;
+    let mut credentials = None;
     loop {
         let m = match first.take() {
             Some(m) => m,
@@ -874,6 +897,26 @@ fn read_loop(
                     Some("display") => {
                         if let Some(name) = v["label"].as_str().filter(|n| !n.is_empty()) {
                             surface.named(name);
+                        }
+                    }
+                    Some("keyguard") if link.generation.load(Ordering::SeqCst) == generation => {
+                        if let Some(showing) = v["showing"].as_bool() {
+                            blocked = showing;
+                            if !showing { credentials = None; }
+                            surface.keyguard(showing);
+                        }
+                    }
+                    Some("unlock") if blocked && !link.closing() && link.generation() == generation => {
+                        if v["mirror"].as_bool() == Some(true) {
+                            let token = credentials.get_or_insert_with(|| Arc::new(()));
+                            link.host.unlock_display(UnlockOwner {
+                                credentials: Arc::downgrade(token),
+                                link: Arc::downgrade(link),
+                                generation,
+                            });
+                        } else if v["mirror"].as_bool() == Some(false) || v["asked"].as_bool() == Some(false) {
+                            credentials = None;
+                            surface.note(Some(UNLOCK_ON_PHONE.into()), false);
                         }
                     }
                     Some("drag") => surface.dragging(v["on"].as_bool() == Some(true)),
@@ -948,6 +991,7 @@ fn read_loop(
             _ => {}
         }
     }
+    drop(credentials);
     // The phone lets go of a connection as another takes the window: until
     // that one is made, this end may only be that.
     let until = Instant::now() + ANSWER_TIMEOUT;
@@ -958,6 +1002,7 @@ fn read_loop(
         // Closed, or another connection has the window now.
         return;
     }
+    surface.keyguard(false);
     if link.is_live() {
         // The way to the phone this connection took has gone. The window keeps
         // its last picture; the app around it makes the connection again.
@@ -1124,6 +1169,33 @@ mod tests {
     fn the_way_comes_before_the_phones_name() {
         assert_eq!(way_line("Galaxy S25 Ultra", "Wi\u{2011}Fi"), "Wi\u{2011}Fi · Galaxy S25 Ultra");
         assert_eq!(way_line("", "USB"), "USB");
+    }
+
+    #[test]
+    fn a_temporary_unlock_mirror_ends_when_the_prompt_connection_or_window_goes() {
+        let owner = |link: &Arc<Link>, credentials: &Arc<()>| UnlockOwner {
+            credentials: Arc::downgrade(credentials),
+            link: Arc::downgrade(link),
+            generation: link.generation(),
+        };
+        let window = link();
+        let prompt = Arc::new(());
+        let first = owner(&window, &prompt);
+        assert!(first.active());
+        drop(prompt);
+        assert!(!first.active());
+
+        let another_prompt = Arc::new(());
+        let second = owner(&window, &another_prompt);
+        assert!(second.active());
+        assert!(!first.active());
+        window.generation.fetch_add(1, Ordering::SeqCst);
+        assert!(!second.active());
+
+        let on_new_connection = owner(&window, &another_prompt);
+        assert!(on_new_connection.active());
+        window.close(false);
+        assert!(!on_new_connection.active());
     }
 
     #[test]

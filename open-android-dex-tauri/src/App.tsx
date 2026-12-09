@@ -32,6 +32,7 @@ import { ContextMenu, type ContextAction } from "./ui/ContextMenu";
 import { Icon } from "./ui/Icon";
 import { Menu, MenuItem, Toast, useToast } from "./ui/kit";
 import { TitleBar, type Tab } from "./ui/TitleBar";
+import { IS_WINDOWS } from "./lib/host";
 import type {
   DeviceInfo,
   KnownDevice,
@@ -202,7 +203,7 @@ export default function App() {
 
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
-  /** Auto-launch is armed at startup and re-armed by explicit user actions. */
+  /** Whether the next ready phone can open the Apps tab or auto-launch a desktop. */
   const armedRef = useRef(true);
   const scannedOnce = useRef(false);
   /**
@@ -327,7 +328,7 @@ export default function App() {
       .finally(() => setStartupChecked(true));
   }, []);
 
-  // ── Device polling (always on — plugging a phone in is the trigger) ──
+  // ── Device polling (always on, including while a desktop is running) ──
   useEffect(() => {
     let cancelled = false;
     // One list at a time. A poll can outlast the 2.5s tick — the first one to
@@ -467,7 +468,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [phase, failLaunch, askedOnPhone]);
 
-  // ── Auto-launch as soon as a ready device shows up ──
+  // ── Handle a ready phone or finish looking for one at startup ──
   useEffect(() => {
     if (!startupChecked) return;
     const current = phaseRef.current;
@@ -475,16 +476,20 @@ export default function App() {
     // A phone just moved onto Wi-Fi is briefly present twice, once per
     // transport. Prefer the one that was asked for — and otherwise the cable.
     const ready = desktopDevice(devices, preferredSerial.current, movedToWifi.current);
-    if (ready && armedRef.current && opensAppsOnConnect()) {
-      // Its owner asked for the phone's apps here rather than its desktop:
-      // the Apps page, and no desktop is set up on the phone at all.
+    if (ready && armedRef.current) {
       armedRef.current = false;
-      logInfo(`launch: ${deviceName(ready)} opens its apps here, not a desktop`);
-      setPhase({ kind: "connect" });
-      setTab("apps");
-    } else if (ready && armedRef.current) {
-      launch(ready);
-    } else if (current.kind === "boot" && scannedOnce.current && reconnectDone && !ready) {
+      if (opensAppsOnConnect()) {
+        logInfo(`launch: ${deviceName(ready)} opens its apps here, not a desktop`);
+        setPhase({ kind: "connect" });
+        setTab("apps");
+        return;
+      }
+      if (!IS_WINDOWS) {
+        launch(ready);
+        return;
+      }
+    }
+    if (current.kind === "boot" && scannedOnce.current && (ready || reconnectDone)) {
       setPhase({ kind: "connect" });
     }
   }, [devices, launch, reconnectDone, startupChecked]);
@@ -719,7 +724,7 @@ export default function App() {
     }
   }, [devices, launch, refresh]);
 
-  /** A phone became reachable over Wi-Fi — take the desktop there. */
+  /** A phone became reachable over Wi-Fi: make it the one offered on the Desktop page. */
   const onWirelessConnected = useCallback(
     (result: WirelessResult) => {
       prefer(result.serial, true);
@@ -797,7 +802,7 @@ export default function App() {
   /** It is the one in use (the titlebar's switcher): its apps on the Apps page, its desktop on the Desktop page. */
   const pmosChosen = !!pmosPhone && preferred === `pmos:${pmosPhone.id}`;
 
-  /** The Android phone in use: the one asked for, as auto-launch and retry choose it; none while the postmarketOS phone is. */
+  /** The Android phone in use: the one asked for, unless the postmarketOS phone is chosen. */
   const readyDevice = pmosChosen
     ? undefined
     : desktopDevice(devices, preferred, movedToWifi.current);
@@ -1042,7 +1047,12 @@ export default function App() {
             pmosChosen && pmosPhone ? (
               <PmosApps key={pmosPhone.id} phone={pmosPhone} say={say} />
             ) : (
-              <AppsPanel key={readyDevice?.serial ?? ""} device={readyDevice} say={say} />
+              <AppsPanel
+                key={readyDevice?.serial ?? ""}
+                device={readyDevice}
+                phoneDisplayOpen={!!sessions[`${readyDevice?.hardwareSerial ?? readyDevice?.serial}|phone-display`]}
+                say={say}
+              />
             )
           ) : tab === "photos" ? (
             pmosChosen ? (

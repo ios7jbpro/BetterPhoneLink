@@ -145,6 +145,7 @@ pub fn run() {
             apps::apps_prepare,
             apps::apps_screen_off,
             apps::apps_set_screen_off,
+            apps::apps_phone_display,
             apps::apps_drop,
             apps::apps_list,
             apps::apps_open,

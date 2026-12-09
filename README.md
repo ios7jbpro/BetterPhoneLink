@@ -12,8 +12,8 @@
 
 ### Your phone is already a computer. This gives it a desktop
 
-Plug your Android phone into your Windows PC, Mac or Linux machine and a real
-desktop opens on your screen, with a taskbar, an app drawer, and windows you can
+Connect your Android phone to your Windows PC, Mac or Linux machine to use a
+real desktop on your screen, with a taskbar, an app drawer, and windows you can
 drag, resize and snap side by side
 
 Unplug it and your phone goes back to being a phone
@@ -56,7 +56,7 @@ access it through the built-in Web viewer in a browser.
 - **Open your phone's desktop in a web browser** on any computer, with nothing to install
 - **Make it yours** with themes, wallpapers, nine languages and a Windows 11 look
 - **Works on almost any Android phone** with Android 8 or newer, not just Samsung
-- **Phones running postmarketOS work too**: plug one in and its Plasma Mobile desktop opens in a window on your computer
+- **Phones running postmarketOS work too**: open a plugged-in phone's Plasma Mobile desktop in a window on your computer
 - **Your phone goes back to normal** when you are done
 - **Free and open source**, with no account, no subscription and no root
 
@@ -72,9 +72,9 @@ access it through the built-in Web viewer in a browser.
    USB debugging
 3. **Plug the phone in** and tap *Allow* when it asks
 
-The desktop opens on its own and the app gets out of your way. The desktop app
-installs the phone-side launcher for you. Everything it needs comes inside the
-download.
+On Windows, select **Open desktop** on the Desktop tab when your phone is ready.
+On macOS and Linux, the desktop opens on its own. The desktop app installs the
+phone-side launcher for you. Everything it needs comes inside the download.
 
 > **The PC setup works with Android 8 or newer.** You do not need a Samsung,
 > a special cable, a monitor, or root.

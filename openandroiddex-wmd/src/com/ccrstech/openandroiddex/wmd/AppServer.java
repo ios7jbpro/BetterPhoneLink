@@ -21,6 +21,7 @@ import java.lang.reflect.Constructor;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -77,6 +78,7 @@ public final class AppServer {
      * person reading a page moves nothing; Android's shortest timeout is 15 s.
      */
     private static final long AWAKE_EVERY_MS = 4000;
+    private static final long KEYGUARD_EVERY_MS = 600;
 
     // DisplayManager.VIRTUAL_DISPLAY_FLAG_*, the hidden ones by value
     private static final int FLAG_PUBLIC = DisplayManager.VIRTUAL_DISPLAY_FLAG_PUBLIC;
@@ -168,6 +170,8 @@ public final class AppServer {
     private final AppDrags drags = new AppDrags();
     /** The phone's own panel while windows are open: woken, kept awake, dark. */
     private final AppPanel panel = new AppPanel();
+    /** Phone display connections keep the app server and the panel alive while scrcpy runs. */
+    private final AtomicInteger mirrors = new AtomicInteger();
     /** What the computer may take from the phone: what a drag carried out, what the clipboard holds. */
     private final AppOffers offers = new AppOffers();
     /** "Send to computer" and the phone's photos, on the computer's {@code send} link. */
@@ -579,7 +583,7 @@ public final class AppServer {
         }
         switch (hello.optString("t")) {
             case "control":
-                control(s, wire);
+                control(s, wire, hello);
                 break;
             case "attach":
                 attach(s, wire, hello);
@@ -588,19 +592,22 @@ public final class AppServer {
                 windowAsked = true;
                 int serial = serials.incrementAndGet();
                 Thread.currentThread().setName("app-window-" + serial);
-                panel.windowOpened(hello.optBoolean("dark", true));
                 AppWindow w = new AppWindow(this, s, wire, hello, serial);
                 running.add(w);
                 try {
-                    w.run();
+                    if (stopping || !panel.windowOpened(serial, hello.optBoolean("dark", true))) closeQuietly(s);
+                    else w.run();
                 } finally {
+                    panel.windowClosed(serial);
                     running.remove(w);
-                    if (running.isEmpty()) panel.windowsClosed("the last window has closed");
                     // The windows' Mute ends with the last of them, whether or not the computer is there to say so.
                     if (running.isEmpty() && audio != null && audio.lift("the last window has closed")) audioChanged();
                 }
                 break;
             }
+            case "mirror":
+                mirror(s, wire, hello.optBoolean("dark", true));
+                break;
             case "get":
                 // A file the computer takes: a drag's item, or the clipboard's.
                 Thread.currentThread().setName("apps-get");
@@ -630,6 +637,23 @@ public final class AppServer {
                 break;
             default:
                 closeQuietly(s);
+        }
+    }
+
+    private void mirror(LocalSocket s, Wire wire, boolean dark) {
+        int id = serials.incrementAndGet();
+        mirrors.incrementAndGet();
+        try {
+            if (stopping || !panel.windowOpened(id, dark)) return;
+            wire.json(new JSONObject().put("t", "mirrorReady"));
+            // The scrcpy session holds the connection open; EOF releases its panel hold.
+            wire.read();
+        } catch (Exception ignored) {
+            // The computer let go of the connection.
+        } finally {
+            panel.windowClosed(id);
+            mirrors.decrementAndGet();
+            closeQuietly(s);
         }
     }
 
@@ -717,9 +741,10 @@ public final class AppServer {
     }
 
     /** The phone as a whole: its apps, their icons, the clipboard, its sound, the clock. */
-    private void control(LocalSocket s, Wire wire) {
+    private void control(LocalSocket s, Wire wire, JSONObject request) {
         if (!shellHeld) log("the computer is back, over another way to the phone");
         try {
+            if (request.has("dark")) panel.setDark(request.optBoolean("dark", true));
             JSONObject hello = new JSONObject();
             hello.put("t", "hello").put("v", 1).put("sdk", Build.VERSION.SDK_INT).put("release", Build.VERSION.RELEASE)
                     .put("model", Build.MODEL).put("manufacturer", Build.MANUFACTURER)
@@ -1124,6 +1149,10 @@ public final class AppServer {
         windows.add(w);
     }
 
+    void keyguard(int window, boolean showing) {
+        panel.keyguard(window, showing);
+    }
+
     void forget(AppWindow w) {
         windows.remove(w);
         boolean wasFront = front == w || lastFront == w;
@@ -1135,7 +1164,28 @@ public final class AppServer {
     /** Every window's display, looked at a few times a second: an app that has gone closes its window. */
     private void watchTasks() {
         Thread t = new Thread(() -> {
+            long keyguardAt = 0;
+            boolean said = false;
             while (!stopping) {
+                long now = SystemClock.uptimeMillis();
+                if (!windows.isEmpty() && now >= keyguardAt) {
+                    keyguardAt = now + KEYGUARD_EVERY_MS;
+                    try {
+                        Set<Integer> blocked = AppKeyguard.blockedDisplays();
+                        // Record new blockers before clearing the old ones, so the panel stays
+                        // lit when the presentation moves between two app displays.
+                        for (AppWindow w : windows) {
+                            if (blocked.contains(w.displayId())) w.keyguard(true);
+                        }
+                        for (AppWindow w : windows) {
+                            if (!blocked.contains(w.displayId())) w.keyguard(false);
+                        }
+                        said = false;
+                    } catch (Exception e) {
+                        if (!said) log("cannot check which windows show the lock screen: " + e);
+                        said = true;
+                    }
+                }
                 for (AppWindow w : windows) {
                     try {
                         if (!w.watchTick()) windows.remove(w);
@@ -1229,7 +1279,7 @@ public final class AppServer {
         Thread t = new Thread(() -> {
             long lostAt = 0;
             while (!stopping) {
-                boolean held = shellHeld || control != null;
+                boolean held = shellHeld || control != null || mirrors.get() > 0;
                 for (AppWindow w : running) held |= w.held();
                 long now = SystemClock.uptimeMillis();
                 if (held) {
@@ -1287,7 +1337,7 @@ public final class AppServer {
         gamepads.stop();
         // The phone's media plays again, if the windows' Mute still had it silent.
         if (audio != null) audio.lift("the server is stopping");
-        panel.windowsClosed("the server is stopping");
+        panel.stop();
         System.out.flush();
         System.exit(0);
     }

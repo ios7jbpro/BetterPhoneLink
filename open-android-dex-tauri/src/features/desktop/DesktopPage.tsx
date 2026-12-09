@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { NO_PERMISSIONS_HINT, THIS_COMPUTER, THIS_COMPUTER_CAP } from "../../lib/host";
+import { IS_WINDOWS, NO_PERMISSIONS_HINT, THIS_COMPUTER, THIS_COMPUTER_CAP } from "../../lib/host";
 import type { DeviceInfo } from "../../lib/types";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Segmented } from "../../ui/kit";
@@ -304,7 +304,9 @@ function content(props: Props): View {
           scene: "waiting",
           via: "usb",
           title: "Connect your phone",
-          lede: `Plug it into ${THIS_COMPUTER} with a USB cable, and its desktop opens here by itself.`,
+          lede: IS_WINDOWS
+            ? `Plug it into ${THIS_COMPUTER} with a USB cable, then choose Open desktop.`
+            : `Plug it into ${THIS_COMPUTER} with a USB cable, and its desktop opens here by itself.`,
           switcher: true,
           body: (
             <>
@@ -614,7 +616,7 @@ function pmosContent(props: Props): View | null {
       scene: "alert",
       via: "usb",
       title: "Turn on SSH on your phone",
-      lede: "A postmarketOS phone is plugged in, but it isn't letting computers in. Turn on its SSH, and its desktop opens here.",
+      lede: "A postmarketOS phone is plugged in, but it isn't letting computers in. Turn on SSH to make its desktop available here.",
       top: (
         <div className="flex flex-col gap-3">
           <div className="card px-4 py-3.5">

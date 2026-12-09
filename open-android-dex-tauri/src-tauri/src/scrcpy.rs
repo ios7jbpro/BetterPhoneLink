@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::io::{BufRead, BufReader, Read};
+use std::net::TcpStream;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex};
@@ -10,11 +11,21 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::adb;
+use crate::apps::UnlockOwner;
 use crate::diag;
 use crate::display;
 use crate::files;
 use crate::shell::ShellSession;
 use crate::transfer;
+
+const PHONE_DISPLAY_SUFFIX: &str = "|phone-display";
+const PHONE_DISPLAY_TITLE: &str = "Phone display";
+
+#[derive(Debug, Clone)]
+struct PhoneDisplay {
+    phone: String,
+    unlock: Option<(u64, UnlockOwner)>,
+}
 
 /// Mirroring options, matching the settings the frontend persists.
 /// Zero means "use scrcpy's default" for the numeric fields.
@@ -22,7 +33,7 @@ use crate::transfer;
 /// When `app_package` is set the session is a DeX-style app window: scrcpy
 /// creates a virtual display on the device (`new_display`) and starts the
 /// app on it — no companion APK involved.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MirrorOptions {
     pub serial: String,
@@ -143,6 +154,9 @@ pub struct MirrorOptions {
     pub app_id: Option<String>,
     #[serde(skip)]
     pub icon_dir: Option<std::path::PathBuf>,
+    /// The Apps tab's physical-display mirror, keyed by the phone rather than its connection.
+    #[serde(skip)]
+    phone_display: Option<PhoneDisplay>,
 }
 
 fn default_true() -> bool {
@@ -156,6 +170,9 @@ impl MirrorOptions {
     /// first: it has neither a package nor a display and would otherwise
     /// collide with the plain phone-screen mirror.
     fn session_key(&self) -> String {
+        if let Some(display) = &self.phone_display {
+            return format!("{}{PHONE_DISPLAY_SUFFIX}", display.phone);
+        }
         if self.audio_only {
             return format!("{}|audio", self.serial);
         }
@@ -204,6 +221,8 @@ pub struct SessionHandle {
     pid: u32,
     serial: String,
     app_package: Option<String>,
+    /// Temporary mirrors are kept by the blocked apps that asked for them. A manual open clears this.
+    unlock_owners: Option<HashMap<u64, UnlockOwner>>,
     /// Android display id of the created virtual display (-1 = none/unknown),
     /// parsed from scrcpy's "New display: ... (id=N)" log line.
     display_id: Arc<AtomicI32>,
@@ -239,6 +258,9 @@ impl SessionHandle {
 
 #[derive(Default)]
 pub struct MirrorState(pub Mutex<HashMap<String, SessionHandle>>);
+
+/// Serialize Phone display startups and their session status updates.
+static PHONE_DISPLAY_START: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -301,6 +323,12 @@ fn build_args(opts: &MirrorOptions) -> Vec<String> {
     }
     if opts.keep_active {
         args.push("--keep-active".into());
+    }
+    if opts.phone_display.is_some() {
+        // scrcpy's normal window is resizable with its source aspect ratio locked.
+        // AppPanel has already woken the phone and is responsible for panel power.
+        args.push("--display-id=0".into());
+        args.push("--no-power-on".into());
     }
     if opts.turn_screen_off {
         args.push("--turn-screen-off".into());
@@ -870,6 +898,9 @@ fn register_session(
         pid,
         serial: opts.serial.clone(),
         app_package: opts.app_package.clone(),
+        unlock_owners: opts.phone_display.as_ref()
+            .and_then(|display| display.unlock.clone())
+            .map(|owner| HashMap::from([owner])),
         display_id: display_id.clone(),
         density: density.clone(),
         display_size: display_size.clone(),
@@ -2002,6 +2033,7 @@ fn audio_companion_options(serial: &str, dup: bool) -> MirrorOptions {
         flex: None,
         app_id: None,
         icon_dir: None,
+        phone_display: None,
     }
 }
 
@@ -4386,6 +4418,7 @@ fn monitor(
     attempt: Attempt,
     stop: Arc<AtomicBool>,
     shared: Option<Arc<Shared>>,
+    panel: Option<TcpStream>,
 ) {
     let key = opts.session_key();
     let Attempt {
@@ -4397,6 +4430,7 @@ fn monitor(
     // Only one degraded retry per session — a second would be the same
     // command line again.
     let mut tried_fallback = false;
+    let temporary = opts.phone_display.as_ref().is_some_and(|d| d.unlock.is_some());
     loop {
         let status = loop {
             {
@@ -4405,6 +4439,22 @@ fn monitor(
                     Ok(Some(st)) => break Some(st),
                     Ok(None) => {}
                     Err(_) => break None,
+                }
+            }
+            if temporary && !stop.load(Ordering::SeqCst) {
+                let closing = {
+                    let state = app.state::<MirrorState>();
+                    let mut sessions = state.0.lock().unwrap();
+                    sessions.get_mut(&key).filter(|s| s.pid == pid)
+                        .and_then(|s| s.unlock_owners.as_mut()).is_some_and(|owners| {
+                            owners.retain(|_, owner| owner.active());
+                            // Mark it while holding the session lock, so a click on the tile
+                            // either claims this window or waits for it to close.
+                            owners.is_empty() && !stop.swap(true, Ordering::SeqCst)
+                        })
+                };
+                if closing {
+                    shut_down(&child);
                 }
             }
             thread::sleep(Duration::from_millis(300));
@@ -4553,19 +4603,36 @@ fn monitor(
             }
         }
 
+        // EOF releases the panel independently of any app windows still open.
+        drop(panel);
+        let _phone_display = opts.phone_display.as_ref().map(|_| PHONE_DISPLAY_START.lock().unwrap());
         // Final cleanup — only remove the entry if it is still ours.
         let state = app.state::<MirrorState>();
-        {
+        let removed = {
             let mut map = state.0.lock().unwrap();
             if map.get(&key).map(|s| s.pid) == Some(pid) {
                 map.remove(&key);
+                true
+            } else {
+                false
             }
-        }
+        };
         // The session is over however it ended, so everything hanging off it
         // ends too — the enforcer threads and, in particular, the `adb logcat`
         // feeding the device log, which would otherwise outlive every session
         // the user ever started.
         stop.store(true, Ordering::SeqCst);
+        if opts.phone_display.is_some() {
+            if !removed {
+                break;
+            }
+            if !intentional && !success {
+                let reason = explain_failure(&output_tail(&output, 30));
+                let _ = app.emit("apps:problem", serde_json::json!({
+                    "pkg": "phone-display", "label": PHONE_DISPLAY_TITLE, "message": reason,
+                }));
+            }
+        }
         transfer::forget(&key);
         files::forget(&key);
         // …and so does the audio companion, whose lifetime nests inside the
@@ -4913,7 +4980,10 @@ pub fn start_mirror(app: AppHandle, mut options: MirrorOptions) -> Result<Sessio
     // Before anything is spawned: a phone that will not take input gives
     // back a desktop that streams and ignores you, which is worse than a
     // desktop that never started.
-    preflight_input(&app, &options)?;
+    if options.phone_display.is_none() {
+        preflight_input(&app, &options)?;
+        sweep_orphan_servers(&app, &options.serial);
+    }
     // Game controllers, now that the preparation has asked about /dev/uhid.
     let phone = uhid_key(&app, &options.serial);
     let uhid = uhid_seen().lock().unwrap().get(&phone).copied();
@@ -4925,8 +4995,16 @@ pub fn start_mirror(app: AppHandle, mut options: MirrorOptions) -> Result<Sessio
         );
     }
 
-    sweep_orphan_servers(&app, &options.serial);
-
+    let panel = if let Some(display) = &options.phone_display {
+        let server = crate::apps::host::ensure_for_window(&app, &options.serial, &display.phone)?;
+        let panel = server.hold_phone_display(&options.serial, crate::apps::apps_screen_off(app.clone()))?;
+        if display.unlock.as_ref().is_some_and(|(_, owner)| !owner.active()) {
+            return Err("The app is no longer waiting for the phone to unlock.".into());
+        }
+        Some(panel)
+    } else {
+        None
+    };
     let spawned = spawn_scrcpy(&app, &options)?;
     let stop = Arc::new(AtomicBool::new(false));
     let attempt = register_session(&app, &options, spawned, stop.clone());
@@ -4983,8 +5061,66 @@ pub fn start_mirror(app: AppHandle, mut options: MirrorOptions) -> Result<Sessio
         display_id: None,
     };
     let app2 = app.clone();
-    thread::spawn(move || monitor(app2, options, attempt, stop, shared));
+    thread::spawn(move || monitor(app2, options, attempt, stop, shared, panel));
     Ok(info)
+}
+
+/// The physical display under the Apps tab's shared screen-off preference.
+pub(crate) fn open_phone_display(
+    app: AppHandle,
+    serial: String,
+    phone: String,
+    unlock: Option<(u64, UnlockOwner)>,
+) -> Result<(), String> {
+    let options = MirrorOptions {
+        serial,
+        window_title: PHONE_DISPLAY_TITLE.into(),
+        phone_display: Some(PhoneDisplay { phone, unlock: unlock.clone() }),
+        ..Default::default()
+    };
+    let key = options.session_key();
+    let _one = PHONE_DISPLAY_START.lock().unwrap();
+    if unlock.as_ref().is_some_and(|(_, owner)| !owner.active()) {
+        return Ok(());
+    }
+    let mut closing = None;
+    let running = {
+        let state = app.state::<MirrorState>();
+        let mut sessions = state.0.lock().unwrap();
+        sessions.get_mut(&key).is_some_and(|s| {
+            if !matches!(s.child.lock().unwrap().try_wait(), Ok(None)) {
+                return false;
+            }
+            if s.stop_requested.load(Ordering::SeqCst) {
+                closing = Some(s.child.clone());
+                return false;
+            }
+            if let Some((id, owner)) = unlock {
+                if let Some(owners) = &mut s.unlock_owners {
+                    owners.insert(id, owner);
+                }
+            } else {
+                // Clicking the tile keeps the same window even when the app resumes.
+                s.unlock_owners = None;
+            }
+            true
+        })
+    };
+    if running {
+        let _ = crate::embed::activate(&app, &key);
+        return Ok(());
+    }
+    if let Some(child) = closing {
+        // Windows may still be reaping a temporary process just told to close.
+        let until = Instant::now() + Duration::from_secs(1);
+        while matches!(child.lock().unwrap().try_wait(), Ok(None)) {
+            if Instant::now() >= until {
+                return Err("Phone display is still closing. Try again.".into());
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    start_mirror(app, options).map(|_| ())
 }
 
 /// How long a scrcpy process is given to stop itself before it is killed.
@@ -5250,6 +5386,10 @@ pub fn running(app: &AppHandle) -> (Vec<String>, Vec<String>) {
     for (key, s) in map.iter() {
         if key.ends_with("|desktop") {
             desktops.push(s.serial.clone());
+        } else if key.ends_with(PHONE_DISPLAY_SUFFIX) {
+            if s.unlock_owners.is_none() {
+                apps.push(PHONE_DISPLAY_TITLE.into());
+            }
         } else if let Some(pkg) = &s.app_package {
             apps.push(pkg.clone());
         }
@@ -5282,6 +5422,7 @@ pub fn kill_all(app: &AppHandle) {
     let mut children: Vec<(String, Arc<Mutex<Child>>)> = Vec::new();
     let mut desktops: Vec<(String, String, i32)> = Vec::new();
     if let Some(state) = app.try_state::<MirrorState>() {
+        let _phone_display = PHONE_DISPLAY_START.lock().unwrap();
         let map = state.0.lock().unwrap();
         for (key, s) in map.iter() {
             s.stop_requested.store(true, Ordering::SeqCst);
@@ -5289,11 +5430,9 @@ pub fn kill_all(app: &AppHandle) {
             if key.ends_with("|desktop") {
                 desktops.push((key.clone(), s.serial.clone(), s.display_id.load(Ordering::SeqCst)));
             }
-            // The sound of a phone whose apps were open here in windows of
-            // their own is no desktop to undo: undoing one force-stops the
-            // launcher and sends the phone to its home screen, from whatever
-            // its owner had open on it.
-            if key.ends_with("|audio") {
+            // AppServer releases the Apps windows' and Phone display's panel holds.
+            // Desktop cleanup would send those phones home and force-stop the launcher.
+            if key.ends_with("|audio") || key.ends_with(PHONE_DISPLAY_SUFFIX) {
                 continue;
             }
             if !serials.contains(&s.serial) {

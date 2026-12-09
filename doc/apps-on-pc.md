@@ -192,25 +192,21 @@ every two seconds once did, which kept the watcher fast for good.
 on the phone, and the only way to close it from here was Back, over and over,
 to its last screen. So on Windows the person's ✕ — the title bar's, the
 full-screen bar's, Alt+F4, the taskbar's Close window — closes the app on the
-phone too, and asks first, in Windows' own message box ("Close Clock?"): OK,
-and `close` says `"app": "close"`, and the server removes the tasks on the
-window's display before it lets the display go, as swiping the app out of
+phone too. `close` says `"app": "close"`, and the server removes the tasks on
+the window's display before it lets the display go, as swiping the app out of
 Recents does. It is not a force-stop, which would hold back the app's
 notifications until it is opened again. The rest is as after a swipe, and
 Android's and the app's to decide: whether its process ends, a service
 declared to stop with its task (`stopWithTask`) stopping, the app told
 (`onTaskRemoved`) and free to stop what it was doing — its music, say — or
-carry on. Its tasks on other displays are not touched. Cancel keeps both.
+carry on. Its tasks on other displays are not touched.
 
 A window closed while its connection is gone has the phone told over the
 first way back to it, tried as the keeper tries, every 0.7 s, until the phone
 has been told or has stopped waiting (`RECONNECT_FOR`, as the server's
-`AWAY_MS`). One whose phone stopped answering asks nothing: the phone has the
-app back already. This app quitting asks nothing and hands every app back, as
-a Mac's ✕ does. The question is a modal loop on the window's thread, as its
-menus are, and nothing destroys the window under it: the phone saying the
-app went, or this app quitting, takes the question down and has its way,
-whatever the answer.
+`AWAY_MS`). If the phone stopped answering and the window timed out, the phone
+has the app back already. Quitting BetterPhoneLink hands every app back, as a
+Mac's ✕ does.
 
 **Awake.** A display in its own power group (13+) has its own screen timeout,
 and a person reading a page moves nothing, so the server tells each display it

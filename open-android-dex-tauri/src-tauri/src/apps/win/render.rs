@@ -38,7 +38,7 @@ use windows::Win32::Graphics::Direct2D::{
     D2D1_BITMAP_OPTIONS_CANNOT_DRAW, D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_INTERPOLATION_MODE_LINEAR,
     D2D1_BITMAP_PROPERTIES1, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_DRAW_TEXT_OPTIONS_CLIP,
     D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_OPTIONS, D2D1_FACTORY_TYPE_SINGLE_THREADED,
-    D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
 };
 use windows::Win32::Graphics::Direct3D::Fxc::{D3DCompile, D3DCOMPILE_OPTIMIZATION_LEVEL3};
 use windows::Win32::Graphics::Direct3D::{
@@ -86,6 +86,7 @@ pub struct Look<'a> {
     pub dark: bool,
     /// Said in the middle of the window while there is no picture: what is happening, or what went wrong.
     pub message: Option<&'a str>,
+    pub keyguard: bool,
     /// Said for a while just under the bar: where the sound went, how a drop goes.
     pub note: Option<&'a str>,
     /// No title bar: the picture is the whole window.
@@ -515,7 +516,7 @@ impl Renderer {
             Some(text) => self.ensure_note(&bar, w, text, look.dark)?,
             None => self.note = None,
         }
-        let drew_picture = self.blit(area).unwrap_or_else(|e| {
+        let drew_picture = !look.keyguard && self.blit(area).unwrap_or_else(|e| {
             log::warn!("apps: showing the picture: {e}");
             false
         });
@@ -1090,6 +1091,9 @@ impl Renderer {
         let s = self.scale;
         unsafe {
             self.d2d.FillRectangle(&rectf(area.left, area.top, area.right, area.bottom), &self.brush(theme.empty)?);
+            if look.keyguard {
+                return self.draw_unlock(area, look, &theme);
+            }
             let cx = (area.left + area.right) / 2;
             let cy = area.top + (area.bottom - area.top) * 2 / 5;
             let size = (64.0 * s) as i32;
@@ -1114,6 +1118,34 @@ impl Renderer {
                 self.d2d.DrawText(&m, &small, &rectf(area.left + pad, y, area.right - pad, area.bottom - pad),
                     &dim, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
             }
+        }
+        Ok(())
+    }
+
+    fn draw_unlock(&self, area: RECT, look: &Look, theme: &Theme) -> Result<()> {
+        let (text, button) = frame::unlock_prompt(area, self.scale);
+        let box_rect = D2D1_ROUNDED_RECT {
+            rect: rectf(button.left, button.top, button.right, button.bottom),
+            radiusX: 6.0 * self.scale,
+            radiusY: 6.0 * self.scale,
+        };
+        let fill = if look.pressed == Hit::Unlock {
+            theme.pressed
+        } else if look.hover == Hit::Unlock {
+            theme.hover
+        } else {
+            theme.bar
+        };
+        let title = w!("Unlock your phone to continue");
+        let action = w!("Attempt to unlock remotely");
+        let ink = self.brush(theme.ink)?;
+        unsafe {
+            self.d2d.DrawText(title.as_wide(), &self.big, &rectf(text.left, text.top, text.right, text.bottom),
+                &ink, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
+            self.d2d.FillRoundedRectangle(&box_rect, &self.brush(fill)?);
+            self.d2d.DrawRoundedRectangle(&box_rect, &self.brush(theme.edge)?, self.scale, None);
+            self.d2d.DrawText(action.as_wide(), &self.centred, &box_rect.rect,
+                &ink, D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE_NATURAL);
         }
         Ok(())
     }

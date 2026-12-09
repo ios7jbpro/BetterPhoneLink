@@ -1,8 +1,8 @@
 # A postmarketOS phone's desktop, on the Desktop tab
 
-Plug in a phone running postmarketOS with Plasma Mobile or Phosh and the
-Desktop tab opens its desktop in a window, the way it opens DeX for an Android
-phone. The desktop is a screen of the phone's own, not a mirror of its display:
+The Desktop tab can open the desktop of a plugged-in postmarketOS phone
+running Plasma Mobile or Phosh, the way it opens DeX for an Android phone.
+The desktop is a screen of the phone's own, not a mirror of its display:
 on Plasma, KWin makes a virtual output the size of this computer's screen, and
 Plasma fills it as it would a monitor plugged in (wallpaper, dock, app drawer,
 windows with title bars in convergence mode); on Phosh, wlroots' headless output
@@ -57,8 +57,9 @@ owner uses on the phone. pmos.rs signs in with them, writes this computer's
 ed25519 key into `~/.ssh/authorized_keys` (the key file is `pmos-key` in the
 app's settings folder, an OpenSSH key `ssh -i` takes too), logs in again with
 the key to prove it works, and pins the phone's host key. The password is not
-kept or logged. After that a plug-in opens the desktop with nothing typed,
-once per plug-in, never while an Android desktop is opening or open.
+kept or logged. On Windows, choose **Open desktop** when the paired phone is
+connected. Other hosts open the desktop once per plug-in, unless an Android
+desktop is opening or open.
 
 **Beside Android phones.** An Android phone that adb can use, on a cable or on
 Wi-Fi, keeps the Desktop tab's page as it always has. The postmarketOS phone

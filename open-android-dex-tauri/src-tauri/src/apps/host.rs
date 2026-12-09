@@ -160,7 +160,7 @@ impl Server {
     fn reconnect_control(&self, app: &tauri::AppHandle, serial: &str) -> Result<(), String> {
         let mut control = adbsock::connect(serial, &self.socket)?;
         control
-            .write_all(&wire::json(&json!({"t": "control"})))
+            .write_all(&wire::json(&json!({"t": "control", "dark": super::screen_off_stored(app)})))
             .map_err(|e| format!("the phone's app server: {e}"))?;
         let _ = control.set_read_timeout(Some(Duration::from_secs(5)));
         match wire::read(&mut control) {
@@ -203,6 +203,21 @@ impl Server {
     /// while they are. A window's opening says it too; this is for the ones open now.
     pub fn dark(&self, on: bool) {
         let _ = self.send(&json!({"t": "dark", "on": on}));
+    }
+
+    /// The panel is kept awake under the Apps preference until this connection closes.
+    pub fn hold_phone_display(&self, serial: &str, dark: bool) -> Result<TcpStream, String> {
+        let mut stream = adbsock::connect(serial, &self.socket)?;
+        stream
+            .write_all(&wire::json(&json!({"t": "mirror", "dark": dark})))
+            .map_err(|e| format!("the phone's app server: {e}"))?;
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(6)));
+        if let Ok(Some(m)) = wire::read(&mut stream) {
+            if m.kind == wire::JSON && serde_json::from_slice::<Value>(&m.data).is_ok_and(|v| v["t"] == "mirrorReady") {
+                return Ok(stream);
+            }
+        }
+        Err("Your phone's app server didn't get the display ready.".into())
     }
 
     /// The phone's notifications to this computer, or no longer. It answers
@@ -768,7 +783,7 @@ fn start(app: &tauri::AppHandle, serial: &str, phone: &str, warm: bool) -> Resul
 
     let mut control = adbsock::connect(serial, &socket)?;
     control
-        .write_all(&wire::json(&json!({"t": "control"})))
+        .write_all(&wire::json(&json!({"t": "control", "dark": super::screen_off_stored(app)})))
         .map_err(|e| format!("the phone's app server: {e}"))?;
     let _ = control.set_read_timeout(Some(Duration::from_secs(10)));
     let first = wire::read(&mut control).map_err(|e| format!("the phone's app server: {e}"))?;

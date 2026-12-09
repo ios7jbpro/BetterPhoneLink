@@ -61,6 +61,8 @@ pub(crate) mod usage;
 mod win;
 mod wire;
 
+pub(crate) use link::UnlockOwner;
+
 /// The window this computer draws a phone app in.
 #[cfg(target_os = "macos")]
 use mac as native;
@@ -395,6 +397,13 @@ pub fn apps_set_screen_off(app: tauri::AppHandle, on: bool) {
     for server in host::all_running() {
         server.dark(on);
     }
+}
+
+/// Open or focus the selected phone's built-in display.
+#[tauri::command(async)]
+pub fn apps_phone_display(app: tauri::AppHandle, serial: String) -> Result<(), String> {
+    let way = way_to(&app, &serial);
+    crate::scrcpy::open_phone_display(app, way.serial, way.phone, None)
 }
 
 /// Files dropped on this app's main window, for the phone it shows: into its
@@ -1412,6 +1421,20 @@ impl WindowHost {
 
 #[cfg(any(windows, target_os = "macos"))]
 impl link::Host for WindowHost {
+    fn unlock_display(&self, owner: UnlockOwner) {
+        let Some(phone) = self.phone() else { return };
+        let Some(window) = self.window() else { return };
+        let (app, id, serial) = (self.app.clone(), self.id, window.serial());
+        std::thread::spawn(move || {
+            if let Err(e) = crate::scrcpy::open_phone_display(app, serial, phone, Some((id, owner.clone()))) {
+                if owner.active() {
+                    log::warn!("apps: could not open Phone display for unlock: {e}");
+                    note(&window, Some(link::UNLOCK_ON_PHONE.into()), false);
+                }
+            }
+        });
+    }
+
     fn event(&self, e: link::Event) {
         let (app, pkg) = (&self.app, &self.pkg);
         if !self.settled.swap(true, Ordering::SeqCst) {

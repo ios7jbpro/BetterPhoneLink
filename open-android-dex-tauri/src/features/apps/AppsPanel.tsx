@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { error as logError, info as logInfo } from "@tauri-apps/plugin-log";
-import { THIS_COMPUTER } from "../../lib/host";
+import { IS_WINDOWS, THIS_COMPUTER } from "../../lib/host";
 import type { DeviceInfo } from "../../lib/types";
 import { Icon } from "../../ui/Icon";
 import { deviceName } from "../desktop/model";
@@ -17,13 +17,12 @@ import { deviceName } from "../desktop/model";
  * click finds it ready.
  */
 
-/** Where "open my apps here, not the desktop" is kept: this computer's choice, for every phone. */
+/** Where this computer keeps the choice to show the Apps tab on connect. */
 const ON_CONNECT_KEY = "openandroiddex.onConnect";
 
 /**
- * Whether a phone that connects opens its apps here instead of a desktop.
- * Off unless its owner turned it on: the desktop opening by itself on plug-in
- * is what everyone else expects, and nobody is asked which they want.
+ * Whether a phone that connects opens the Apps tab. Off unless its owner
+ * turned it on.
  */
 export function opensAppsOnConnect(): boolean {
   try {
@@ -80,10 +79,12 @@ const kept: { serial?: string; apps?: PhoneApp[]; query: string } = { query: "" 
 
 export function AppsPanel({
   device,
+  phoneDisplayOpen,
   say,
 }: {
   /** The phone the apps are on: the one a desktop launch would use. */
   device?: DeviceInfo;
+  phoneDisplayOpen: boolean;
   say: (text: string, tone?: "ok" | "warn" | "bad" | "info", detail?: string) => void;
 }) {
   const serial = device?.serial;
@@ -94,6 +95,7 @@ export function AppsPanel({
   const [open, setOpen] = useState<OpenWindow[]>([]);
   /** The app a click is opening, until its window says it is up. */
   const [opening, setOpening] = useState<string | null>(null);
+  const [openingPhoneDisplay, setOpeningPhoneDisplay] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const attempt = useRef(0);
   const [appsFirst, setAppsFirst] = useState(opensAppsOnConnect);
@@ -219,6 +221,18 @@ export function AppsPanel({
     [serial, device, say],
   );
 
+  const showPhoneDisplay = "phone display".includes(query.trim().toLowerCase());
+  const openPhoneDisplay = () => {
+    if (!serial || openingPhoneDisplay) return;
+    setOpeningPhoneDisplay(true);
+    invoke("apps_phone_display", { serial })
+      .catch((e) => {
+        logError(`apps: opening Phone display on ${serial}: ${String(e)}`);
+        say("Phone display couldn't open", "bad", String(e));
+      })
+      .finally(() => setOpeningPhoneDisplay(false));
+  };
+
   const shown = useMemo(() => {
     if (load.kind !== "ready") return [];
     const q = query.trim().toLowerCase();
@@ -268,7 +282,11 @@ export function AppsPanel({
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
           <h1 className="heading text-[17px]">Apps on {deviceName(device)}</h1>
-          <p className="caption mt-0.5">Each app opens in a window of its own. Close it and the app is back on your phone.</p>
+          <p className="caption mt-0.5">
+            Each app opens in a window of its own. {IS_WINDOWS
+              ? "Closing an Android app's window closes it on your phone too."
+              : "Close it and the app is back on your phone."}
+          </p>
         </div>
         <label className="relative">
           <Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--ink-4)]" />
@@ -280,28 +298,37 @@ export function AppsPanel({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape") setQuery("");
-              if (e.key === "Enter" && shown.length > 0) launch(shown[0]);
+              if (e.key === "Enter") {
+                if (showPhoneDisplay) openPhoneDisplay();
+                else if (shown.length > 0) launch(shown[0]);
+              }
             }}
             aria-label="Search your phone's apps"
           />
         </label>
       </div>
 
-      {load.kind === "loading" || load.kind === "idle" ? (
-        <Centered spinner title="Getting your apps…">
-          The first time takes a moment while your phone gets ready.
-        </Centered>
-      ) : load.kind === "failed" ? (
-        <Centered icon="alert" title="Your phone's apps didn't load" action={{ label: "Try again", onClick: refresh }}>
-          {load.message}
-        </Centered>
-      ) : shown.length === 0 ? (
-        <Centered icon="search" title={`Nothing called “${query.trim()}”`}>
-          Try another name.
-        </Centered>
-      ) : (
-        <>
+      {(showPhoneDisplay || shown.length > 0) && (
         <div className="apps-grid" role="list">
+          {showPhoneDisplay && (
+            <button
+              role="listitem"
+              className="app-tile"
+              onClick={openPhoneDisplay}
+              disabled={openingPhoneDisplay}
+              title="Phone display"
+              data-open={phoneDisplayOpen || undefined}
+            >
+              <span className="app-icon">
+                <span className="app-icon-blank grid place-items-center text-[var(--accent)]">
+                  <Icon name="phone" size={28} />
+                </span>
+                {openingPhoneDisplay && <span className="spinner app-icon-spinner" aria-hidden="true" />}
+              </span>
+              <span className="app-label">Phone display</span>
+              <span className="app-dot" aria-hidden="true" />
+            </button>
+          )}
           {shown.map((a) => (
             <button
               key={a.pkg}
@@ -335,40 +362,58 @@ export function AppsPanel({
             </button>
           ))}
         </div>
-        <label className="apps-pref mt-6">
-          <input
-            type="checkbox"
-            checked={screenOff}
-            onChange={(e) => {
-              setScreenOff(e.target.checked);
-              invoke("apps_set_screen_off", { on: e.target.checked }).catch((err) =>
-                logError(`apps: screen off ${e.target.checked}: ${String(err)}`),
-              );
-            }}
-          />
-          <span>
-            <span className="heading block text-[12.5px]">Turn my phone's screen off while apps are open</span>
-            <span className="caption block">
-              The phone stays awake and its apps keep working here. Its screen lights up again when the last window closes.
-            </span>
-          </span>
-        </label>
-        <label className="apps-pref mt-3">
-          <input
-            type="checkbox"
-            checked={appsFirst}
-            onChange={(e) => {
-              setAppsFirst(e.target.checked);
-              setOpensAppsOnConnect(e.target.checked);
-            }}
-          />
-          <span>
-            <span className="heading block text-[12.5px]">Open my apps here when my phone connects</span>
-            <span className="caption block">Instead of the desktop. You can still open the desktop from the Desktop tab.</span>
-          </span>
-        </label>
-        </>
       )}
+      {load.kind === "loading" || load.kind === "idle" ? (
+        <Centered spinner title="Getting your apps…">
+          The first time takes a moment while your phone gets ready.
+        </Centered>
+      ) : load.kind === "failed" ? (
+        <Centered icon="alert" title="Your phone's apps didn't load" action={{ label: "Try again", onClick: refresh }}>
+          {load.message}
+        </Centered>
+      ) : !showPhoneDisplay && shown.length === 0 ? (
+        <Centered icon="search" title={`Nothing called “${query.trim()}”`}>
+          Try another name.
+        </Centered>
+      ) : null}
+      <label className="apps-pref mt-6">
+        <input
+          type="checkbox"
+          checked={screenOff}
+          onChange={(e) => {
+            setScreenOff(e.target.checked);
+            invoke("apps_set_screen_off", { on: e.target.checked }).catch((err) =>
+              logError(`apps: screen off ${e.target.checked}: ${String(err)}`),
+            );
+          }}
+        />
+        <span>
+          <span className="heading block text-[12.5px]">Turn my phone's screen off while apps are open</span>
+          <span className="caption block">
+            Apps and Phone display keep working here. The phone's screen lights up again when the last window closes.
+          </span>
+        </span>
+      </label>
+      <label className="apps-pref mt-3">
+        <input
+          type="checkbox"
+          checked={appsFirst}
+          onChange={(e) => {
+            setAppsFirst(e.target.checked);
+            setOpensAppsOnConnect(e.target.checked);
+          }}
+        />
+        <span>
+          <span className="heading block text-[12.5px]">
+            {IS_WINDOWS ? "Show the Apps tab when my phone connects" : "Open my apps here when my phone connects"}
+          </span>
+          <span className="caption block">
+            {IS_WINDOWS
+              ? "Each app opens when you choose it from the list."
+              : "Instead of the desktop. You can still open the desktop from the Desktop tab."}
+          </span>
+        </span>
+      </label>
     </div>
   );
 }

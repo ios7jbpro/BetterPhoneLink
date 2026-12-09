@@ -83,7 +83,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     INPUT_0, INPUT_MOUSE, MAPVK_VK_TO_CHAR, MOUSEEVENTF_HWHEEL, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_WHEEL,
     MOUSEINPUT, MOUSE_EVENT_FLAGS, TME_LEAVE, TME_NONCLIENT, TRACKMOUSEEVENT, VK_CAPITAL, VK_CONTROL, VK_ESCAPE,
-    VK_F11, VK_F4, VK_LBUTTON, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_RBUTTON, VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE,
+    VK_F11, VK_F4, VK_LBUTTON, VK_LWIN, VK_MENU, VK_NUMLOCK, VK_RBUTTON, VK_RETURN, VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE,
 };
 use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
 use windows::Win32::UI::Shell::{DragAcceptFiles, DragFinish, DragQueryFileW, DragQueryPoint, SHCreateDataObject, SHDoDragDrop, HDROP};
@@ -458,16 +458,12 @@ struct Shared {
     phone_name: String,
     device: Mutex<String>,
     message: Mutex<Option<String>>,
+    keyguard: AtomicBool,
     render: Mutex<Option<Sender<RenderMsg>>>,
     /// A Linux window: its ✕ asks the app, and the window goes when the X window does.
     linux: bool,
     /// When the ✕ last asked a Linux app to close its window; a second ✕ soon after closes it here.
     asked_close: Mutex<Option<Instant>>,
-    /// The ✕'s question is up (Ui::ask_to_close). What would destroy the
-    /// window meanwhile is never done from under it: it waits in `held` —
-    /// WM_APP_GONE or WM_APP_CLOSE — until the question has gone (Ui::hold).
-    asking: AtomicBool,
-    held: AtomicU32,
     /// Said under the bar for a while: where the sound went, how a drop goes.
     note: Mutex<Option<String>>,
     /// Counts the notes, so a note's fading never takes the next one with it.
@@ -521,7 +517,11 @@ impl Shared {
     /// It shows its app: it has, and says nothing in its place. One whose
     /// phone stopped answering says so instead, and the phone has the app back.
     fn shows_app(&self) -> bool {
-        self.link.is_live() && self.message.lock().unwrap().is_none()
+        !self.is_locked() && self.link.is_live() && self.message.lock().unwrap().is_none()
+    }
+
+    fn is_locked(&self) -> bool {
+        self.keyguard.load(Ordering::SeqCst)
     }
 
     fn repaint(&self) {
@@ -624,6 +624,15 @@ impl Surface for Shared {
 
     fn say(&self, text: Option<String>) {
         Shared::say(self, text);
+    }
+
+    fn keyguard(&self, showing: bool) {
+        if self.keyguard.swap(showing, Ordering::SeqCst) != showing {
+            unsafe {
+                let _ = PostMessageW(Some(self.hwnd()), WM_APP_KEYGUARD, WPARAM(0), LPARAM(0));
+            }
+            self.repaint();
+        }
     }
 
     /// A new way to the phone: "Wi‑Fi · Galaxy S25" in the title bar.
@@ -742,6 +751,8 @@ const WM_APP_NAMED: u32 = WM_APP + 6;
 const WM_APP_GAME: u32 = WM_APP + 7;
 /// Game controls came on (wParam 1) or went off (0): the input method is put aside meanwhile.
 const WM_APP_GAME_ON: u32 = WM_APP + 8;
+/// The phone's lock screen appeared on this app's display or went away.
+const WM_APP_KEYGUARD: u32 = WM_APP + 9;
 /// While a game control's key is held, Windows' key state is asked about it this often (game::released).
 const GAME_KEYS_TIMER: usize = 5;
 /// After the screen is unlocked or the computer wakes: whether the window is in front is
@@ -981,11 +992,10 @@ fn ui_thread(spec: Spec, host: Arc<dyn Host>, opened: Sender<Result<Arc<Window>,
         phone_name: spec.device.clone(),
         device: Mutex::new(link::way_line(&spec.device, spec.via)),
         message: Mutex::new(Some(format!("Opening on {}…", if spec.device.is_empty() { "your phone" } else { &spec.device }))),
+        keyguard: AtomicBool::new(false),
         render: Mutex::new(None),
         linux: spec.linux.is_some(),
         asked_close: Mutex::new(None),
-        asking: AtomicBool::new(false),
-        held: AtomicU32::new(0),
         note: Mutex::new(None),
         note_seq: AtomicU64::new(0),
         full_screen: AtomicBool::new(false),
@@ -1321,30 +1331,6 @@ enum Out {
     Refused,
 }
 
-/// What the ✕'s question came to (Ui::ask_to_close).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Answered {
-    /// The app went on the phone meanwhile: the window goes, telling the phone nothing.
-    Gone,
-    /// This app is quitting: the window goes, its app back on the phone.
-    HandBack,
-    /// OK: the window goes, and the app closes on the phone with it.
-    End,
-    /// Cancel: the window stays, its app with it.
-    Keep,
-}
-
-/// What was `held` while the question was up has its way, whatever the
-/// answer (Ui::hold); else the answer does, `ok` or not.
-fn answered(held: u32, ok: bool) -> Answered {
-    match held {
-        WM_APP_GONE => Answered::Gone,
-        WM_APP_CLOSE => Answered::HandBack,
-        _ if ok => Answered::End,
-        _ => Answered::Keep,
-    }
-}
-
 fn lo(l: LPARAM) -> i32 {
     (l.0 & 0xFFFF) as i16 as i32
 }
@@ -1533,6 +1519,9 @@ impl Ui {
     }
 
     fn pointer(&self, x: i32, y: i32) {
+        if self.shared.is_locked() {
+            return;
+        }
         let (dx, dy) = self.shared.to_display(x, y);
         // Game controls: where the free pointer is; the phone hears no mouse.
         if let Some(g) = self.game_on() {
@@ -1689,7 +1678,7 @@ impl Ui {
     /// The window is the one the person uses again: the phone hears so before
     /// `front` is set, which lets a controller's report go to it (gamepad.rs).
     fn front_again(&mut self) {
-        if self.shared.front.load(Ordering::SeqCst) {
+        if self.shared.is_locked() || self.shared.front.load(Ordering::SeqCst) {
             return;
         }
         self.hand_clipboard_over();
@@ -1785,7 +1774,7 @@ impl Ui {
             return;
         }
         unsafe {
-            if GetForegroundWindow() != hwnd {
+            if self.shared.is_locked() || GetForegroundWindow() != hwnd {
                 // Only the window in front takes it, where Esc can reach it: the controls let go instead.
                 if let Some(g) = &self.shared.game {
                     g.blur();
@@ -2188,12 +2177,26 @@ impl Ui {
         }
     }
 
+    fn client_hit(&self, x: i32, y: i32) -> Hit {
+        let hit = self.bar_hit(x, y);
+        if hit == Hit::None && self.shared.is_locked() {
+            let (w, h) = self.shared.area();
+            let top = self.bar_height();
+            let area = RECT { left: 0, top, right: w as i32, bottom: top + h as i32 };
+            let (_, button) = frame::unlock_prompt(area, self.shared.scale());
+            if frame::inside(&button, x, y) {
+                return Hit::Unlock;
+            }
+        }
+        hit
+    }
+
     /// The buttons this window works itself, in its client area: the title
     /// bar's Back, More and Sound (the rest are caption buttons, which Windows
     /// works), and all of the full-screen bar's.
     fn ours(&self, hit: Hit) -> bool {
         match hit {
-            Hit::Back | Hit::More | Hit::Sound => true,
+            Hit::Back | Hit::More | Hit::Sound | Hit::Unlock => true,
             Hit::Min | Hit::Windowed | Hit::Close => self.full_screen(),
             _ => false,
         }
@@ -2204,6 +2207,7 @@ impl Ui {
         unsafe {
             match hit {
                 Hit::Back => self.key_tap(keys::code::BACK),
+                Hit::Unlock if self.shared.is_locked() => self.shared.send(wire::json(&json!({"t": "unlock"}))),
                 Hit::More => self.more_menu(hwnd),
                 Hit::Sound => self.sound_menu(hwnd),
                 Hit::Min => {
@@ -2462,63 +2466,6 @@ impl Ui {
         }
     }
 
-    /// The person's ✕ — the title bar's, the full-screen bar's, Alt+F4, the
-    /// taskbar's Close window — on a window showing its app. Closing it closes
-    /// the app on the phone too, as swiping it out of Recents does
-    /// (Link::end_app), so the window asks first: OK closes both, Cancel neither.
-    ///
-    /// The question is a modal loop on this thread, as a menu is. The phone
-    /// saying its app went, or this app closing its windows as it quits, takes
-    /// the question down and has its way, whatever the answer (Ui::hold).
-    fn ask_to_close(&mut self, hwnd: HWND) -> LRESULT {
-        let label = self.shared.label.lock().unwrap().clone();
-        let phone = super::phone_name(&self.shared.phone_name);
-        let title: Vec<u16> = format!("Close {label}?").encode_utf16().chain(std::iter::once(0)).collect();
-        let text = format!("This also closes {label} on {phone}, as swiping it away from your recent apps does.");
-        let text: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-        self.shared.asking.store(true, Ordering::SeqCst);
-        let answer = unsafe {
-            // Over its own window, which a close from the taskbar may find minimised.
-            if IsIconic(hwnd).as_bool() {
-                let _ = ShowWindow(hwnd, SW_RESTORE);
-            }
-            let style = MB_OKCANCEL | MB_ICONQUESTION | MB_SETFOREGROUND;
-            MessageBoxW(Some(hwnd), PCWSTR(text.as_ptr()), PCWSTR(title.as_ptr()), style)
-        };
-        self.shared.asking.store(false, Ordering::SeqCst);
-        match answered(self.shared.held.swap(0, Ordering::SeqCst), answer == IDOK) {
-            Answered::Gone => self.close(hwnd, false),
-            Answered::HandBack => self.close(hwnd, true),
-            Answered::End => {
-                self.shared.link.end_app();
-                self.close(hwnd, true);
-            }
-            // The question had the mouse: whatever was under it then is not hovered now.
-            Answered::Keep => self.set_hover(Hit::None),
-        }
-        LRESULT(0)
-    }
-
-    /// `msg` would destroy the window while the ✕'s question is up: it waits
-    /// until the question has gone, and the question is taken down, as Cancel
-    /// takes it — what it asked is settled. The app gone on the phone counts
-    /// for more than this app closing the window.
-    fn hold(&self, hwnd: HWND, msg: u32) {
-        if msg == WM_APP_GONE {
-            self.shared.held.store(msg, Ordering::SeqCst);
-        } else {
-            let _ = self.shared.held.compare_exchange(0, msg, Ordering::SeqCst, Ordering::SeqCst);
-        }
-        unsafe {
-            // The question is the window's enabled popup; with none, that is the window itself.
-            if let Ok(question) = GetWindow(hwnd, GW_ENABLEDPOPUP) {
-                if question != hwnd {
-                    let _ = PostMessageW(Some(question), WM_CLOSE, WPARAM(0), LPARAM(0));
-                }
-            }
-        }
-    }
-
     fn button_bit(msg: u32) -> u8 {
         match msg {
             WM_LBUTTONDOWN | WM_LBUTTONUP | WM_LBUTTONDBLCLK => 1, // BUTTON_PRIMARY
@@ -2577,7 +2524,7 @@ impl Ui {
                         Hit::Max => HTMAXBUTTON,
                         Hit::Min => HTMINBUTTON,
                         Hit::Caption => HTCAPTION,
-                        Hit::Back | Hit::Sound | Hit::More | Hit::Windowed | Hit::None => HTCLIENT,
+                        Hit::Back | Hit::Sound | Hit::More | Hit::Windowed | Hit::Unlock | Hit::None => HTCLIENT,
                     } as isize)
                 }
                 // The caption buttons are non-client parts Windows would draw itself.
@@ -2668,7 +2615,12 @@ impl Ui {
                         return LRESULT(0);
                     }
                     if self.full_screen() {
-                        let on = if self.buttons == 0 { self.track_top(hwnd, x, y) } else { Hit::None };
+                        let on = if self.buttons == 0 {
+                            let top = self.track_top(hwnd, x, y);
+                            if top == Hit::None { self.client_hit(x, y) } else { top }
+                        } else {
+                            Hit::None
+                        };
                         self.set_hover(if self.ours(on) { on } else { Hit::None });
                         if on == Hit::None {
                             self.pointer(x, y);
@@ -2676,7 +2628,7 @@ impl Ui {
                         return LRESULT(0);
                     }
                     let in_bar = y < self.bar_height();
-                    let on = if in_bar { frame::hit(self.width(), self.shared.scale(), x, y) } else { Hit::None };
+                    let on = self.client_hit(x, y);
                     self.set_hover(if self.ours(on) { on } else { Hit::None });
                     if self.buttons != 0 || !in_bar {
                         self.pointer(x, y);
@@ -2711,12 +2663,15 @@ impl Ui {
                     }
                     // On a bar (the title bar, or the full-screen bar while it is
                     // down), a press is the bar's, never the app's.
-                    let on = if self.buttons == 0 { self.bar_hit(x, y) } else { Hit::None };
+                    let on = if self.buttons == 0 { self.client_hit(x, y) } else { Hit::None };
                     if on != Hit::None {
                         if (msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK) && self.ours(on) {
                             self.set_pressed(on);
                             SetCapture(hwnd);
                         }
+                        return LRESULT(0);
+                    }
+                    if self.shared.is_locked() {
                         return LRESULT(0);
                     }
                     if self.buttons == 0 && self.xbuttons == 0 && GetCapture() != hwnd {
@@ -2737,7 +2692,7 @@ impl Ui {
                     if msg == WM_LBUTTONUP && self.ours(pressed) {
                         self.set_pressed(Hit::None);
                         let _ = ReleaseCapture();
-                        if self.bar_hit(x, y) == pressed {
+                        if self.client_hit(x, y) == pressed {
                             self.button(hwnd, pressed);
                         }
                         return LRESULT(0);
@@ -2806,6 +2761,7 @@ impl Ui {
                     self.set_pressed(Hit::None);
                     LRESULT(0)
                 }
+                WM_XBUTTONDOWN | WM_XBUTTONUP if self.shared.is_locked() => LRESULT(1),
                 WM_XBUTTONDOWN | WM_XBUTTONUP => {
                     let back = (wp.0 >> 16) & 0xFFFF == 1;
                     if let Some(g) = self.game_on() {
@@ -2844,6 +2800,7 @@ impl Ui {
                     self.shared.send(wire::key(msg == WM_XBUTTONDOWN, 0, code, 0));
                     LRESULT(1)
                 }
+                WM_MOUSEWHEEL | WM_MOUSEHWHEEL if self.shared.is_locked() => LRESULT(0),
                 WM_MOUSEWHEEL | WM_MOUSEHWHEEL => {
                     let mut pt = POINT { x: lo(lp), y: hi(lp) };
                     let _ = ScreenToClient(hwnd, &mut pt);
@@ -2879,7 +2836,7 @@ impl Ui {
                     // F8, and while they are on the keys the game controls have, are theirs —
                     // and so is the character such a key would type, repeats included (the
                     // message loop does not translate it, and none that comes is text).
-                    if self.game_key_down(hwnd, vk, lp) {
+                    if !self.shared.is_locked() && self.game_key_down(hwnd, vk, lp) {
                         self.swallow_char = true;
                         return LRESULT(0);
                     }
@@ -2907,6 +2864,13 @@ impl Ui {
                         if repeat == 0 {
                             self.toggle_full_screen(hwnd);
                         }
+                        return LRESULT(0);
+                    }
+                    if self.shared.is_locked() {
+                        if alone && repeat == 0 && (vk == VK_RETURN.0 as u32 || vk == VK_SPACE.0 as u32) {
+                            self.button(hwnd, Hit::Unlock);
+                        }
+                        self.swallow_char = true;
                         return LRESULT(0);
                     }
                     let types = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) != 0;
@@ -2947,7 +2911,7 @@ impl Ui {
                 }
                 WM_CHAR => {
                     let c = wp.0 as u32;
-                    if self.swallow_char {
+                    if self.swallow_char || self.shared.is_locked() {
                         return LRESULT(0);
                     }
                     if (0xD800..0xDC00).contains(&c) {
@@ -3204,15 +3168,19 @@ impl Ui {
                     }
                     LRESULT(0)
                 }
-                WM_CLOSE | WM_APP_CLOSE => {
-                    if self.shared.asking.load(Ordering::SeqCst) {
-                        // The ✕ again under its question waits for the answer;
-                        // this app closing the window takes the question down.
-                        if msg == WM_APP_CLOSE {
-                            self.hold(hwnd, msg);
+                WM_APP_KEYGUARD => {
+                    if self.shared.is_locked() {
+                        self.front_lost(hwnd);
+                        if GetCapture() == hwnd {
+                            let _ = ReleaseCapture();
                         }
-                        return LRESULT(0);
+                    } else if GetForegroundWindow() == hwnd && !SESSION_LOCKED.load(Ordering::SeqCst) {
+                        self.front_again();
                     }
+                    self.set_hover(Hit::None);
+                    LRESULT(0)
+                }
+                WM_CLOSE | WM_APP_CLOSE => {
                     if self.shared.linux {
                         // Asked of the app, which may want to save first; the window
                         // goes when its X window does. A second ✕ soon after closes it
@@ -3226,16 +3194,13 @@ impl Ui {
                             return LRESULT(0);
                         }
                     } else if msg == WM_CLOSE && self.shared.shows_app() {
-                        return self.ask_to_close(hwnd);
+                        // Closing the window from its bar or from Windows also closes the Android app.
+                        self.shared.link.end_app();
                     }
                     self.close(hwnd, true);
                     LRESULT(0)
                 }
                 WM_APP_GONE => {
-                    if self.shared.asking.load(Ordering::SeqCst) {
-                        self.hold(hwnd, msg);
-                        return LRESULT(0);
-                    }
                     self.close(hwnd, false);
                     LRESULT(0)
                 }
@@ -3327,6 +3292,7 @@ fn render_thread(shared: Arc<Shared>, rx: Receiver<RenderMsg>, icon: Option<Vec<
                 pressed: Hit::from_code(shared.pressed.load(Ordering::SeqCst)),
                 dark: shared.dark.load(Ordering::SeqCst),
                 message: if r.has_picture() { None } else { message.as_deref() },
+                keyguard: shared.is_locked(),
                 note: note.as_deref(),
                 full_screen: shared.full_screen.load(Ordering::SeqCst),
                 top_bar: shared.top_bar.load(Ordering::SeqCst) as f32 / 100.0,
@@ -3395,22 +3361,5 @@ fn render_thread(shared: Arc<Shared>, rx: Receiver<RenderMsg>, icon: Option<Vec<
             on_screen.clear();
             stats_at = Instant::now();
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// What came while the ✕'s question was up outranks its answer: the app
-    /// gone on the phone first, then this app quitting — never an OK.
-    #[test]
-    fn what_came_under_the_question_outranks_its_answer() {
-        assert_eq!(answered(0, true), Answered::End);
-        assert_eq!(answered(0, false), Answered::Keep);
-        assert_eq!(answered(WM_APP_CLOSE, true), Answered::HandBack);
-        assert_eq!(answered(WM_APP_CLOSE, false), Answered::HandBack);
-        assert_eq!(answered(WM_APP_GONE, true), Answered::Gone);
-        assert_eq!(answered(WM_APP_GONE, false), Answered::Gone);
     }
 }

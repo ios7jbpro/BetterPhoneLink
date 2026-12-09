@@ -30,6 +30,7 @@ pub enum Hit {
     More,
     /// The full-screen bar's way out of full screen.
     Windowed,
+    Unlock,
 }
 
 impl Hit {
@@ -44,6 +45,7 @@ impl Hit {
             Hit::Sound => 6,
             Hit::More => 7,
             Hit::Windowed => 8,
+            Hit::Unlock => 9,
         }
     }
 
@@ -57,6 +59,7 @@ impl Hit {
             6 => Hit::Sound,
             7 => Hit::More,
             8 => Hit::Windowed,
+            9 => Hit::Unlock,
             _ => Hit::None,
         }
     }
@@ -100,8 +103,18 @@ pub fn bar(width: i32, scale: f32) -> Bar {
     Bar { h, back, more, icon: icon_rect, text_x: icon_rect.right + (10.0 * scale).round() as i32, sound, min, max, close }
 }
 
-fn inside(r: &RECT, x: i32, y: i32) -> bool {
+pub(super) fn inside(r: &RECT, x: i32, y: i32) -> bool {
     x >= r.left && x < r.right && y >= r.top && y < r.bottom
+}
+
+/// The lock prompt's text and button, centered in the picture area.
+pub fn unlock_prompt(area: RECT, scale: f32) -> (RECT, RECT) {
+    let px = |dip: f32| (dip * scale).round() as i32;
+    let x = (area.left + area.right) / 2;
+    let y = (area.top + area.bottom) / 2;
+    let text = RECT { left: area.left + px(12.0), top: y - px(32.0), right: area.right - px(12.0), bottom: y };
+    let button = RECT { left: x - px(98.0), top: y, right: x + px(98.0), bottom: y + px(34.0) };
+    (text, button)
 }
 
 /// What is at (`x`, `y`) in the window's client area, if it is the bar.

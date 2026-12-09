@@ -3,6 +3,9 @@ package com.ccrstech.openandroiddex.wmd;
 import android.os.IBinder;
 import android.os.SystemClock;
 
+import java.util.HashSet;
+import java.util.Set;
+
 /**
  * The phone's own panel while the computer shows its apps: woken if it sleeps, kept
  * awake, and dark — what scrcpy's {@code --stay-awake --turn-screen-off} do for a
@@ -15,9 +18,9 @@ import android.os.SystemClock;
  * woken, and the built-in panel is blanked through {@link Screen} — which leaves the
  * phone awake, the windows running and their input flowing.
  *
- * <p>The panel is lit again with the last window, and with the server. A person's
- * power button while it is dark sleeps the phone (Android thinks the screen is on);
- * the next {@link #tick} wakes it and darkens it again.
+ * <p>The panel is lit while System UI covers any of these windows with its
+ * secondary lock screen, so the person can unlock the phone. It is also lit
+ * again with the last window, and with the server.
  */
 final class AppPanel {
 
@@ -29,10 +32,13 @@ final class AppPanel {
     private static final String KEYCODE_WAKEUP = "224";
 
     private final Object power;
-    /** Windows are open: the phone is kept awake. */
-    private volatile boolean wanted;
+    /** App windows and the Phone display mirror share the panel. */
+    private final Set<Integer> windows = new HashSet<>();
+    private final Set<Integer> blocked = new HashSet<>();
     /** The computer's choice: the panel goes dark while they are. Awake and woken either way. */
-    private volatile boolean dark = true;
+    private boolean dark = true;
+    private boolean preferenceSet;
+    private boolean stopped;
     private boolean said;
 
     AppPanel() {
@@ -51,33 +57,49 @@ final class AppPanel {
     }
 
     /** A window is opening: wake the phone if it sleeps, then darken the panel if the computer wants it dark. */
-    void windowOpened(boolean wantDark) {
-        synchronized (this) {
-            dark = wantDark;
-            wanted = true;
-            wakeIfAsleep();
-            if (dark) darken();
-            else lighten("the screen is not to be turned off");
-        }
+    synchronized boolean windowOpened(int id, boolean wantDark) {
+        if (stopped) return false;
+        if (!preferenceSet) dark = wantDark;
+        windows.add(id);
+        wakeIfAsleep();
+        apply("the screen is not to be turned off");
+        return true;
     }
 
     /** The computer changed its choice while windows may be open. */
-    void setDark(boolean wantDark) {
-        synchronized (this) {
-            if (dark == wantDark) return;
-            dark = wantDark;
-            if (!wanted) return;
-            if (dark) darken();
-            else lighten("the screen is not to be turned off");
-        }
+    synchronized void setDark(boolean wantDark) {
+        // The control connection's setting takes precedence over an open already in flight.
+        preferenceSet = true;
+        if (dark == wantDark) return;
+        dark = wantDark;
+        if (!windows.isEmpty()) apply("the screen is not to be turned off");
     }
 
-    /** The last window has closed, or the server is stopping: the panel is the phone's again. */
-    void windowsClosed(String why) {
-        synchronized (this) {
-            wanted = false;
-            lighten(why);
-        }
+    synchronized void keyguard(int id, boolean showing) {
+        if (!windows.contains(id)) return;
+        boolean changed = showing ? blocked.add(id) : blocked.remove(id);
+        if (!changed) return;
+        if (showing && blocked.size() == 1) wakeIfAsleep();
+        apply("unlock your phone");
+    }
+
+    synchronized void windowClosed(int id) {
+        if (!windows.remove(id)) return;
+        boolean wasBlocked = blocked.remove(id);
+        if (windows.isEmpty()) lighten("the last window has closed");
+        else if (wasBlocked) apply("unlock your phone");
+    }
+
+    synchronized void stop() {
+        stopped = true;
+        windows.clear();
+        blocked.clear();
+        lighten("the server is stopping");
+    }
+
+    private void apply(String why) {
+        if (!windows.isEmpty() && dark && blocked.isEmpty()) darken();
+        else lighten(blocked.isEmpty() ? why : "unlock your phone");
     }
 
     private void lighten(String why) {
@@ -90,29 +112,26 @@ final class AppPanel {
         }
     }
 
-    /** Every few seconds while windows are open: awake, and dark. */
-    void tick() {
-        if (!wanted || power == null) return;
-        synchronized (this) {
-            if (!wanted) return;
-            try {
-                if (!interactive()) {
-                    wakeIfAsleep();
-                    darken();
-                }
-                long now = SystemClock.uptimeMillis();
-                if (Refl.hasMethod(power.getClass(), "userActivity", int.class, long.class, int.class, int.class)) {
-                    Refl.callSig(power, "userActivity",
-                            new Class<?>[]{int.class, long.class, int.class, int.class}, 0, now, 0, 0);
-                } else {
-                    Refl.callSig(power, "userActivity",
-                            new Class<?>[]{long.class, int.class, int.class}, now, 0, 0);
-                }
-            } catch (Throwable t) {
-                if (!said) {
-                    said = true;
-                    AppServer.log("panel: cannot keep the phone awake (" + t.getMessage() + ")");
-                }
+    /** Every few seconds while windows are open: keep the phone awake. */
+    synchronized void tick() {
+        if (windows.isEmpty() || power == null) return;
+        try {
+            if (!interactive()) {
+                wakeIfAsleep();
+                apply("the phone woke");
+            }
+            long now = SystemClock.uptimeMillis();
+            if (Refl.hasMethod(power.getClass(), "userActivity", int.class, long.class, int.class, int.class)) {
+                Refl.callSig(power, "userActivity",
+                        new Class<?>[]{int.class, long.class, int.class, int.class}, 0, now, 0, 0);
+            } else {
+                Refl.callSig(power, "userActivity",
+                        new Class<?>[]{long.class, int.class, int.class}, now, 0, 0);
+            }
+        } catch (Throwable t) {
+            if (!said) {
+                said = true;
+                AppServer.log("panel: cannot keep the phone awake (" + t.getMessage() + ")");
             }
         }
     }
@@ -147,7 +166,7 @@ final class AppPanel {
     }
 
     private void darken() {
-        if (!dark || Screen.isOff()) return;
+        if (Screen.isOff()) return;
         try {
             Screen.power(false);
             AppServer.log("panel: dark, the phone stays awake");

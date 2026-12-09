@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { info as logInfo, warn as logWarn } from "@tauri-apps/plugin-log";
+import { IS_WINDOWS } from "../../lib/host";
 import type { PmosPhone, PmosSessionEvent } from "../../lib/types";
 
 /**
@@ -10,9 +11,9 @@ import type { PmosPhone, PmosSessionEvent } from "../../lib/types";
  * cable, signing in to it, and its desktop's session.
  *
  * Beside the Android flow in App.tsx, not part of it: it has its own phone,
- * its own poll and its own session, and the adb path is not touched. Like
- * that flow it opens the desktop by itself when a phone it knows is plugged
- * in, once per plug-in, and never while an Android desktop is opening or open.
+ * its own poll and its own session, and the adb path is not touched. Outside
+ * Windows a paired phone opens its desktop once per plug-in, provided no
+ * Android desktop is opening or open.
  */
 
 export type PmosSession =
@@ -125,7 +126,7 @@ export function usePmos(androidBusy: boolean): Pmos {
 
   // Plugged in, signed in to before, nothing else opening: open its desktop.
   useEffect(() => {
-    if (!phone?.paired || !phone.id || androidBusy || !armed.current) return;
+    if (IS_WINDOWS || !phone?.paired || !phone.id || androidBusy || !armed.current) return;
     if (session.kind === "launching" || session.kind === "running") return;
     logInfo(`pmos: ${phone.name ?? "a postmarketOS phone"} is on the cable; opening its desktop`);
     openId(phone.id);

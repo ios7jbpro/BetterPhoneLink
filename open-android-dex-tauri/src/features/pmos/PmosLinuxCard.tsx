@@ -93,7 +93,7 @@ export function PmosLinuxCard() {
                 <Icon name="monitor" size={14} />
                 Sign in to open its desktop
               </button>
-              <p className="caption">Once: after that, its desktop just opens.</p>
+              <p className="caption">You only need to sign in once.</p>
             </>
           )
         )}

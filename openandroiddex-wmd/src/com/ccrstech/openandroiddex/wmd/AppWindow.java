@@ -125,6 +125,11 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
     /** What the computer calls this window, to come back to it on a new connection; empty, it cannot. */
     final String key;
     volatile boolean closing;
+    /** System UI is covering this display with its secondary lock screen. */
+    private volatile boolean keyguard;
+    private long unlockAt;
+    private Object unlockAttempt;
+    private String credentialHost;
     /** The connection went without the window closing: it waits for the computer to come back. */
     private volatile boolean away;
     /** It ended while away: its app opened on the phone, or the computer did not come back in time. */
@@ -178,6 +183,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
 
     // the task watcher's
     private final long openedAt = SystemClock.uptimeMillis();
+    private long taskExpectedAt = openedAt;
     private boolean hadTask;
     private long emptySince;
     private int topTask = -1;
@@ -282,6 +288,9 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
         synchronized (this) {
             if (wire != gone || closing) return !closing;
             away = true;
+            unlockAttempt = null;
+            credentialHost = null;
+            if (keyguard) server.keyguard(serial, false);
             until = SystemClock.uptimeMillis() + AWAY_MS;
         }
         if (input != null) input.releaseAll();
@@ -321,14 +330,18 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
         synchronized (this) {
             if (closing || endedAway) return false;
             old = sock;
+            // Send the answer before making this the window's connection, so the watcher
+            // cannot send a lock-screen transition ahead of it. Then send its current state.
+            w.json(new JSONObject().put("t", "attached").put("display", displayId));
+            sayKeyguard(w);
             sock = s;
             wire = w;
+            unlockAttempt = null;
+            credentialHost = null;
             away = false;
+            if (keyguard) server.keyguard(serial, true);
             notifyAll();
         }
-        // Said on the new connection before the old one closes: the computer
-        // knows the window moved before it sees its last connection end.
-        w.json(new JSONObject().put("t", "attached").put("display", displayId));
         if (old != s) {
             // Shut, not only closed: a close does not wake the window's own
             // thread, blocked reading it, and that thread reads the new one next.
@@ -436,6 +449,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
         }
         long t2 = SystemClock.uptimeMillis();
         sayDisplay();
+        sayKeyguard(wire);
         newEncoder();
         long t3 = SystemClock.uptimeMillis();
         AppServer.log("window " + serial + ": " + (xid != 0 ? pkg : component.flattenToShortString()) + " on display " + displayId
@@ -636,9 +650,36 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
 
     // ── the task watcher (the server's timer thread) ──
 
+    synchronized void keyguard(boolean showing) {
+        if (closing || keyguard == showing) return;
+        keyguard = showing;
+        server.keyguard(serial, showing && !away);
+        if (showing) {
+            input.releaseAll();
+            server.gamepads().rest(this);
+        } else {
+            unlockAttempt = null;
+            credentialHost = null;
+            taskExpectedAt = SystemClock.uptimeMillis();
+            emptySince = 0;
+            wantsKeys = true;
+        }
+        AppServer.log("window " + serial + " (display " + displayId + "): lock screen " + (showing ? "visible" : "gone"));
+        try {
+            sayKeyguard(wire);
+        } catch (Exception ignored) {
+            // A computer that comes back is told the current state.
+        }
+    }
+
+    private void sayKeyguard(Wire to) throws IOException, org.json.JSONException {
+        to.json(new JSONObject().put("t", "keyguard").put("showing", keyguard));
+    }
+
     /** Look at what is on the display now. False once the window should go. */
     boolean watchTick() {
         if (closing || displayId < 0) return false;
+        if (keyguard) return true;
         long since = SystemClock.uptimeMillis();
         long every = !hadTask || since - inputAt < WATCH_BUSY_FOR_MS || emptySince != 0 ? WATCH_MS : WATCH_IDLE_MS;
         if (since - watchedAt < every) return true;
@@ -682,7 +723,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
                 closeAll(null);
                 return false;
             }
-        } else if (now - openedAt >= NEVER_CAME_MS) {
+        } else if (now - taskExpectedAt >= NEVER_CAME_MS) {
             AppServer.log("window " + serial + ": " + pkg + " never came onto its display");
             state("failed", "This app wouldn't open in a window — it may only run on the phone's own screen.");
             closeAll(null);
@@ -881,6 +922,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
             // or the clock's ping every 2 s, which kept the watcher busy for good.
             if (m.type == Wire.POINTER || m.type == Wire.SCROLL || m.type == Wire.KEY || m.type == Wire.TEXT
                     || m.type == Wire.TOUCH || m.type == Wire.GAMEPAD) {
+                if (keyguard) continue;
                 inputAt = SystemClock.uptimeMillis();
             }
             switch (m.type) {
@@ -931,7 +973,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
                     } catch (Exception e) {
                         break;
                     }
-                    command(j);
+                    command(j, from);
                     break;
                 }
                 default:
@@ -1040,10 +1082,75 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
         }
     }
 
-    private void command(JSONObject j) throws IOException {
+    /** Let the display watcher and this connection keep running while Android opens its prompt. */
+    private synchronized void unlock(Wire from) {
+        long now = SystemClock.uptimeMillis();
+        if (closing || !keyguard || from != wire || unlockAttempt != null || now - unlockAt < 1000) return;
+        unlockAt = now;
+        Object attempt = new Object();
+        unlockAttempt = attempt;
+        Thread worker = new Thread(() -> {
+            boolean asked = false;
+            String host = null;
+            try {
+                if (AppKeyguard.blockedDisplays().contains(displayId) && tryingUnlock(from, attempt)) {
+                    asked = AppKeyguard.requestDismiss();
+                    host = AppKeyguard.awaitCredentialMirror(displayId, () -> tryingUnlock(from, attempt));
+                }
+            } catch (Exception e) {
+                AppServer.log("window " + serial + ": could not prepare remote unlock: " + e);
+            }
+            synchronized (this) {
+                if (!tryingUnlock(from, attempt)) return;
+                unlockAttempt = null;
+                credentialHost = host;
+                sayUnlock(from, asked, host != null);
+            }
+            if (host != null) watchCredentialScreen(from, host);
+        }, "app-unlock-" + serial);
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private synchronized boolean tryingUnlock(Wire from, Object attempt) {
+        return !closing && !away && keyguard && wire == from && unlockAttempt == attempt;
+    }
+
+    private void watchCredentialScreen(Wire from, String host) {
+        try {
+            do {
+                SystemClock.sleep(1000);
+                if (!sharingCredentials(from, host)) return;
+            } while (AppKeyguard.credentialStillVisible(displayId, host));
+        } catch (Exception ignored) {
+            // If Android no longer confirms the prompt is visible, the offer expires.
+        }
+        synchronized (this) {
+            if (!sharingCredentials(from, host)) return;
+            credentialHost = null;
+            sayUnlock(from, true, false);
+        }
+    }
+
+    private synchronized boolean sharingCredentials(Wire from, String host) {
+        return !closing && keyguard && wire == from && credentialHost == host;
+    }
+
+    private void sayUnlock(Wire to, boolean asked, boolean mirror) {
+        try {
+            to.json(new JSONObject().put("t", "unlock").put("asked", asked).put("mirror", mirror));
+        } catch (Exception ignored) {
+            // The connection went while Android was showing the lock screen.
+        }
+    }
+
+    private void command(JSONObject j, Wire from) throws IOException {
         String t = j.optString("t");
         if (!"ping".equals(t)) inputAt = SystemClock.uptimeMillis();
         switch (t) {
+            case "unlock":
+                unlock(from);
+                break;
             case "resize": {
                 int w = even(clamp(j.optInt("w", width), MIN_W, MAX_W));
                 int h = even(clamp(j.optInt("h", height), MIN_H, MAX_H));
