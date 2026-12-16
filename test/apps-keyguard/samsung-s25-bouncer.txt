@@ -1,0 +1,41 @@
+  Display: mDisplayId=0 (organized)
+  mCurrentFocus=Window{603e550 u0 Bouncer}
+WINDOW MANAGER WINDOWS (dumpsys window windows)
+  Window #9 Window{603e550 u0 Bouncer}:
+    mDisplayId=0 mSession=Session{70298f8 5548:u0a10051} mClient=android.os.BinderProxy@7b68a02
+    mOwnerUid=10051 showForAllUsers=true package=com.android.systemui appop=NONE
+    mAttrs={(0,0)(fillxfill) gr=TOP CENTER_VERTICAL sim={adjust=resize} layoutInDisplayCutoutMode=shortEdges ty=KEYGUARD_DIALOG fmt=TRANSLUCENT if=INPUT_FEATURE_DISABLE_USER_ACTIVITY userActivityTimeout=10000 userActivityTimeoutPriority=false
+      fl=85022540
+      pfl=10000000
+      vsysui=500
+      bhv=2
+      frameRateBoostOnTouch=true
+      dvrrWindowFrameRateHint=true screenDimDuration=0 naviIconColor=0
+      sfl=40004}
+    Requested w=1440 h=3120 mLayoutSeq=552201
+    mBaseLayer=191000 mSubLayer=0    mToken=WindowToken{6518f13 type=2009 android.os.BinderProxy@7b68a02}
+    mViewVisibility=0x0 mHaveFrame=true mObscured=false
+    mGivenContentInsets=[0,0][0,0] mGivenVisibleInsets=[0,0][0,0]
+    mFullConfiguration={1.0 ?mcc0mnc [en_US,tr_TR] ldltr sw411dp w411dp h891dp 560dpi nrml long compactNeeded hdr widecg port night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1440, 3120) mAppBounds=Rect(0, 0 - 1440, 3120) mMaxBounds=Rect(0, 0 - 1440, 3120) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 mStageConfig=undefined mEmbedActivityMode=undefined mPopOver=undefined mOverlappingWithCutout=false} s.52224 fontWeightAdjustment=0 fv=0 bf=-1 bts=0 cst=1.0 nightDim=0 themeSeq=0}
+    mLastReportedConfiguration={1.0 ?mcc0mnc [en_US,tr_TR] ldltr sw411dp w411dp h891dp 560dpi nrml long compactNeeded hdr widecg port night finger -keyb/v/h -nav/h winConfig={ mBounds=Rect(0, 0 - 1440, 3120) mAppBounds=Rect(0, 0 - 1440, 3120) mMaxBounds=Rect(0, 0 - 1440, 3120) mDisplayRotation=ROTATION_0 mWindowingMode=fullscreen mActivityType=undefined mAlwaysOnTop=undefined mRotation=ROTATION_0 mStageConfig=undefined mEmbedActivityMode=undefined mPopOver=undefined mOverlappingWithCutout=false} s.52224 fontWeightAdjustment=0 fv=0 bf=-1 bts=0 cst=1.0 nightDim=0 themeSeq=0}
+    mHasSurface=true isReadyForDisplay()=true mWindowRemovalAllowed=false
+    Frames: parent=[0,0][1440,3120] display=[0,0][1440,3120] frame=[0,0][1440,3120] last=[0,0][1440,3120] insetsChanged=false
+     surface=[0,0][0,0]
+    WindowStateAnimator{7745454 Bouncer}:
+      mSurface=Surface(name=VRI-Bouncer$_5548#121)/@0xaf3f73d
+      Surface: shown=true      mDrawState=HAS_DRAWN       mLastHidden=false
+      mEnterAnimationPending=false
+    isOnScreen=true
+    isVisible=true
+    keepClearAreas: restricted=[], unrestricted=[]
+    mPrepareSyncSeqId=0
+    mBufferSeqId=0
+    mHiddenWhileProfileLockedState=false
+  Window #10 Window{287949c u0 LockscreenShortcutBlur}:
+    mDisplayId=0 mSession=Session{70298f8 5548:u0a10051} mClient=android.os.BinderProxy@e1c7c0f
+    mOwnerUid=10051 showForAllUsers=true package=com.android.systemui appop=NONE
+    mAttrs={(0,0)(fillxfill) gr=TOP CENTER_VERTICAL sim={adjust=pan} layoutInDisplayCutoutMode=always ty=NOTIFICATION_SHADE_WIDGET fmt=TRANSLUCENT
+      fl=1000538
+      pfl=10000010
+      bhv=2
+      frameRateBoostOnTouch=true

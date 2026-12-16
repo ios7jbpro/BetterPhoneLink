@@ -57,7 +57,7 @@ for %%c in (LinuxStreamEncoder DexLog) do (
 REM android.jar goes on the classpath, not the bootclasspath: JDK 17+ rejects
 REM -bootclasspath alongside -target 17. Everything we touch outside android.*
 REM is java.lang/util/io/net, which Android provides at runtime anyway.
-"%JAVAC%" -nowarn -Xlint:-options -source 17 -target 17 ^
+"%JAVAC%" -nowarn -Xlint:-options -encoding UTF-8 -source 17 -target 17 ^
   -cp "%SDK%\platforms\android-36\android.jar" ^
   -d "%HERE%build\classes" "@%HERE%build\sources.txt"
 if errorlevel 1 exit /b 1

@@ -20,6 +20,9 @@ use crate::transfer;
 
 const PHONE_DISPLAY_SUFFIX: &str = "|phone-display";
 const PHONE_DISPLAY_TITLE: &str = "Phone display";
+/// The same window when Android hides the credential prompt from pictures: it is
+/// black, so the title says where the password goes.
+const PHONE_DISPLAY_SECURE_TITLE: &str = "Phone display \u{2014} type your password";
 
 #[derive(Debug, Clone)]
 struct PhoneDisplay {
@@ -5074,7 +5077,11 @@ pub(crate) fn open_phone_display(
 ) -> Result<(), String> {
     let options = MirrorOptions {
         serial,
-        window_title: PHONE_DISPLAY_TITLE.into(),
+        window_title: if unlock.as_ref().is_some_and(|(_, owner)| owner.secure) {
+            PHONE_DISPLAY_SECURE_TITLE.into()
+        } else {
+            PHONE_DISPLAY_TITLE.into()
+        },
         phone_display: Some(PhoneDisplay { phone, unlock: unlock.clone() }),
         ..Default::default()
     };

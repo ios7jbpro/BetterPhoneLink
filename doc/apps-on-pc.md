@@ -535,6 +535,41 @@ the open giving up, wins — one made after would be no one's, and the open
 asked for again beside it (seen on a Mac swapping hard, 2026-10-29: four windows
 on "Opening…" behind the one that opened).
 
+## Remote unlock
+
+A locked phone covers an app's display with System UI's keyguard, and the
+window says so: *Unlock your phone to continue*, with *Attempt to unlock
+remotely*. That button sends `{"t":"unlock"}` on the window's own connection.
+The phone's server (`AppWindow.unlock`, `AppKeyguard`) then:
+
+- asks Android to dismiss the keyguard the way any app would: a
+  show-when-locked `AppUnlockActivity` calling
+  `KeyguardManager.requestDismissKeyguard`, or, when the launcher is not
+  installed, `wm dismiss-keyguard`;
+- looks in `dumpsys window -a` for the lock on the app's display and for the
+  credential window Android puts on display 0 (the bouncer);
+- answers `{"t":"unlock","asked":true,"mirror":true,"secure":…}` when the
+  prompt is up (whether or not Android lets it be seen), or `mirror:false`
+  when it is not.
+
+`mirror:true` opens the temporary **Phone display**: scrcpy on display 0
+(`--display-id=0 --no-power-on`), a window of the phone's own screen taking
+the phone's input. The password is typed there and checked by Android's own
+bouncer; this app never sees it, and nothing tries to get around the lock.
+The display is temporary: it closes when the prompt ends (the password was
+right, or the bouncer went), when the app window closes, or when its
+connection goes.
+
+**A secure prompt.** Some phones mark the credential window `FLAG_SECURE`:
+MIUI's bouncer lives inside NotificationShade, and MIUI marks that window
+secure while the bouncer shows; Android 17's separate `Bouncer` window carries
+it too. Android then leaves the window out of every picture, so the Phone
+display is black even though it is the real screen. The server says
+`secure:true`, the app window notes that the phone hides its password screen,
+and the Phone display opens anyway: typing into it reaches the bouncer exactly
+as on a visible one. Refusing a secure prompt would leave only *Unlock your
+phone on its lock screen*.
+
 ## Pinned apps
 
 A person pins an app to the taskbar or the Dock so that a click there opens
@@ -1489,6 +1524,31 @@ byte for byte; a press with no drag under way hands nothing over; the window
 takes the mouse again after.
 
 ## Verified, and not yet
+
+Remote unlock (2026-12-12), on a Redmi Note 8 Pro (MIUI 12.5, Android 11, its
+owner's PIN) with the dev app on Windows 11, `OADX_ONLY_PHONES` set and its
+Settings window opened by `--phone-app`, then again with the installed 0.3.37
+release build:
+
+- with MIUI's bouncer up, *Attempt to unlock remotely* used to answer
+  `{"t":"unlock","asked":true,"mirror":false}` and opened no Phone display:
+  `dumpsys window` had `NotificationShade` focused and marked `SECURE`, and
+  `screencap` of it is entirely black (mean 0), so the mirror check saw no
+  picture;
+- it now answers `{"t":"unlock","asked":true,"mirror":true,"secure":true}` and
+  opens the Phone display (scrcpy 5.0.1, `--display-id=0 --no-power-on`, titled
+  *Phone display — type your password*). The picture is still black, which is
+  MIUI hiding the prompt, not a failed mirror;
+- a right-click in the Phone display (scrcpy's Back) and Alt+B in it both
+  dismissed the bouncer, so the window's input reaches the credential UI;
+  closing the Phone display window and asking again opened it again; it closed
+  by itself when the bouncer went, and when the app closed.
+
+Not checked there: the correct PIN typed (the owner's PIN was not available to
+whoever ran this), a phone already unlocked, and a phone with no secure lock.
+The lock screen reading itself is checked on a computer against these phones'
+captures by `test/apps-keyguard-test.mjs` (the Redmi's secure and plain shade,
+and a Galaxy S25 Ultra's Android 17 `Bouncer`).
 
 On a Galaxy A13 (Android 12, USB), from the app itself and from the probe, on
 Windows 11:

@@ -130,6 +130,8 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
     private long unlockAt;
     private Object unlockAttempt;
     private String credentialHost;
+    /** Android hides the credential window from pictures: the Phone display is black but takes the password. */
+    private boolean credentialSecure;
     /** The connection went without the window closing: it waits for the computer to come back. */
     private volatile boolean away;
     /** It ended while away: its app opened on the phone, or the computer did not come back in time. */
@@ -290,6 +292,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
             away = true;
             unlockAttempt = null;
             credentialHost = null;
+            credentialSecure = false;
             if (keyguard) server.keyguard(serial, false);
             until = SystemClock.uptimeMillis() + AWAY_MS;
         }
@@ -338,6 +341,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
             wire = w;
             unlockAttempt = null;
             credentialHost = null;
+            credentialSecure = false;
             away = false;
             if (keyguard) server.keyguard(serial, true);
             notifyAll();
@@ -660,6 +664,7 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
         } else {
             unlockAttempt = null;
             credentialHost = null;
+            credentialSecure = false;
             taskExpectedAt = SystemClock.uptimeMillis();
             emptySince = 0;
             wantsKeys = true;
@@ -1091,11 +1096,11 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
         unlockAttempt = attempt;
         Thread worker = new Thread(() -> {
             boolean asked = false;
-            String host = null;
+            AppKeyguard.Prompt prompt = null;
             try {
                 if (AppKeyguard.blockedDisplays().contains(displayId) && tryingUnlock(from, attempt)) {
                     asked = AppKeyguard.requestDismiss();
-                    host = AppKeyguard.awaitCredentialMirror(displayId, () -> tryingUnlock(from, attempt));
+                    prompt = AppKeyguard.awaitCredentialMirror(displayId, () -> tryingUnlock(from, attempt));
                 }
             } catch (Exception e) {
                 AppServer.log("window " + serial + ": could not prepare remote unlock: " + e);
@@ -1103,10 +1108,11 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
             synchronized (this) {
                 if (!tryingUnlock(from, attempt)) return;
                 unlockAttempt = null;
-                credentialHost = host;
-                sayUnlock(from, asked, host != null);
+                credentialHost = prompt == null ? null : prompt.host;
+                credentialSecure = prompt != null && prompt.secure;
+                sayUnlock(from, asked, prompt != null);
             }
-            if (host != null) watchCredentialScreen(from, host);
+            if (prompt != null) watchCredentialScreen(from, prompt);
         }, "app-unlock-" + serial);
         worker.setDaemon(true);
         worker.start();
@@ -1116,18 +1122,19 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
         return !closing && !away && keyguard && wire == from && unlockAttempt == attempt;
     }
 
-    private void watchCredentialScreen(Wire from, String host) {
+    private void watchCredentialScreen(Wire from, AppKeyguard.Prompt prompt) {
         try {
             do {
                 SystemClock.sleep(1000);
-                if (!sharingCredentials(from, host)) return;
-            } while (AppKeyguard.credentialStillVisible(displayId, host));
+                if (!sharingCredentials(from, prompt.host)) return;
+            } while (AppKeyguard.credentialStillVisible(displayId, prompt));
         } catch (Exception ignored) {
             // If Android no longer confirms the prompt is visible, the offer expires.
         }
         synchronized (this) {
-            if (!sharingCredentials(from, host)) return;
+            if (!sharingCredentials(from, prompt.host)) return;
             credentialHost = null;
+            credentialSecure = false;
             sayUnlock(from, true, false);
         }
     }
@@ -1138,7 +1145,9 @@ final class AppWindow implements LinuxStreamEncoder.Output, AppVideo.Gate {
 
     private void sayUnlock(Wire to, boolean asked, boolean mirror) {
         try {
-            to.json(new JSONObject().put("t", "unlock").put("asked", asked).put("mirror", mirror));
+            JSONObject said = new JSONObject().put("t", "unlock").put("asked", asked).put("mirror", mirror);
+            if (mirror) said.put("secure", credentialSecure);
+            to.json(said);
         } catch (Exception ignored) {
             // The connection went while Android was showing the lock screen.
         }

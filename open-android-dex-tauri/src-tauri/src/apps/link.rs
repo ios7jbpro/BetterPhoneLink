@@ -33,6 +33,9 @@ use serde_json::{json, Value};
 use super::{adbsock, fetch, shape, sound, wire};
 
 pub const UNLOCK_ON_PHONE: &str = "Unlock your phone on its lock screen to continue.";
+/// The Phone display is opening, but the phone hides its password screen from pictures.
+pub const UNLOCK_DISPLAY_SECURE: &str =
+    "Your phone hides its password screen. Type your password in the Phone display and press Enter.";
 
 /// What a window is opened with.
 pub struct Spec {
@@ -340,6 +343,8 @@ pub struct UnlockOwner {
     credentials: Weak<()>,
     link: Weak<Link>,
     generation: u64,
+    /// Android hides the credential window from pictures: the Phone display is black.
+    pub secure: bool,
 }
 
 impl UnlockOwner {
@@ -909,10 +914,17 @@ fn read_loop(
                     Some("unlock") if blocked && !link.closing() && link.generation() == generation => {
                         if v["mirror"].as_bool() == Some(true) {
                             let token = credentials.get_or_insert_with(|| Arc::new(()));
+                            let secure = v["secure"].as_bool() == Some(true);
+                            // The phone can hide its credential prompt from pictures (MIUI does):
+                            // the Phone display is then black, but typing into it still unlocks.
+                            if secure {
+                                surface.note(Some(UNLOCK_DISPLAY_SECURE.into()), true);
+                            }
                             link.host.unlock_display(UnlockOwner {
                                 credentials: Arc::downgrade(token),
                                 link: Arc::downgrade(link),
                                 generation,
+                                secure,
                             });
                         } else if v["mirror"].as_bool() == Some(false) || v["asked"].as_bool() == Some(false) {
                             credentials = None;
@@ -1177,6 +1189,7 @@ mod tests {
             credentials: Arc::downgrade(credentials),
             link: Arc::downgrade(link),
             generation: link.generation(),
+            secure: false,
         };
         let window = link();
         let prompt = Arc::new(());

@@ -425,6 +425,21 @@ screen; never the launcher's Settings on another display; and in the gap an APK
 install makes, the display the desktop was last seen on while that display holds a
 task, then none at all — not the other display's app.
 
+What the daemon reads of the lock screen (`doc/apps-on-pc.md`, "Remote unlock") is
+checked the same way:
+
+```sh
+node test/apps-keyguard-test.mjs
+```
+
+It compiles the daemon's own `WindowDump` and runs it over captured
+`dumpsys window -a` listings: a Redmi Note 8 Pro (MIUI 12.5, Android 11) with its
+bouncer up, where MIUI's NotificationShade keeps focus and is marked `SECURE`; the
+same phone locked with no prompt (the shade, not secure); and a Galaxy S25 Ultra
+(Android 17), whose separate `Bouncer` window prints its flags as a hexadecimal
+mask. The first and the last find no credential window at all if secure windows
+are refused, which is what the Phone display used to be refused on.
+
 A desktop window's title bar has a Back, a ☰ and a sound button since 2026-11-17
 (`doc/custom-titlebar-v2.md`, "Back, More and Sound"). Its arithmetic is checked on
 a computer's JVM, with a JDK:

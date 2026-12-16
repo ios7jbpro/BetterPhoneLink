@@ -87,7 +87,7 @@ done
 # android.jar goes on the classpath, not the bootclasspath: JDK 17+ rejects
 # -bootclasspath alongside -target 17. Everything we touch outside android.*
 # is java.lang/util/io/net, which Android provides at runtime anyway.
-"$JAVAC" -nowarn -Xlint:-options -source 17 -target 17 \
+"$JAVAC" -nowarn -Xlint:-options -encoding UTF-8 -source 17 -target 17 \
   -cp "$PLATFORM_JAR" \
   -d "$HERE/build/classes" "@$HERE/build/sources.txt"
 

@@ -12,7 +12,6 @@ import android.os.IBinder;
 import android.os.SystemClock;
 import android.view.Display;
 import android.view.Surface;
-import android.view.WindowManager.LayoutParams;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -20,7 +19,6 @@ import java.io.InputStreamReader;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -29,10 +27,6 @@ import java.util.regex.Pattern;
 
 /** The lock screen on an app's display, and the credential prompt on the phone's own. */
 final class AppKeyguard {
-    private static final Pattern DISPLAY = Pattern.compile("\\bmDisplayId=(\\d+)\\b");
-    private static final Pattern TYPE = Pattern.compile("\\bty=(?:KEYGUARD_DIALOG|2009)\\b");
-    private static final Pattern FLAGS = Pattern.compile("(?:^|\\s)fl=([^}]+)");
-    private static final Pattern SECURE = Pattern.compile("\\b(?:FLAG_)?SECURE\\b");
     private static final Pattern BOUNCER_SHOWING = Pattern.compile("(?:mBouncerShowing|bouncerShowing)\\s*[:=]\\s*true");
     private static final String UNLOCK_ACTIVITY = WmDaemon.LAUNCHER + "/.AppUnlockActivity";
     private static final long CREDENTIAL_WAIT_MS = 2400;
@@ -49,16 +43,11 @@ final class AppKeyguard {
         return windows("windows").blocked;
     }
 
-    private static final class Windows {
-        final Set<Integer> blocked = new HashSet<>();
-        String credentialHost;
-    }
-
-    private static Windows windows(String option) throws IOException, InterruptedException {
+    private static WindowDump windows(String option) throws IOException, InterruptedException {
         Process dump = new ProcessBuilder("dumpsys", "-t", "1", "window", option)
                 .redirectErrorStream(true).start();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(dump.getInputStream(), StandardCharsets.UTF_8))) {
-            Windows windows = readWindows(reader);
+            WindowDump windows = WindowDump.read(reader);
             if (dump.waitFor() != 0) throw new IOException("window manager did not list its windows");
             return windows;
         } finally {
@@ -66,102 +55,8 @@ final class AppKeyguard {
         }
     }
 
-    private static Windows readWindows(BufferedReader reader) throws IOException {
-        Windows windows = new Windows();
-        boolean primary = false;
-        String focus = "";
-        boolean credentialFocused = false;
-        String bouncer = null;
-        int display = -1;
-        boolean window = false;
-        String name = "";
-        String flags = null;
-        boolean systemUi = false;
-        boolean presentation = false;
-        boolean obscured = false;
-        boolean onScreen = false;
-        boolean listed = false;
-        for (String line; (line = reader.readLine()) != null;) {
-            line = line.trim();
-            if (line.contains("DUMP TIMEOUT")) throw new IOException("window manager timed out");
-            if (line.startsWith("WINDOW MANAGER WINDOWS")) listed = true;
-            if (!listed && line.startsWith("Display: ")) {
-                Matcher id = DISPLAY.matcher(line);
-                primary = id.find() && id.group(1).equals("0");
-            } else if (!listed && primary && line.startsWith("mCurrentFocus=")) {
-                focus = line.substring("mCurrentFocus=".length());
-                primary = false;
-            }
-            if (line.startsWith("Window #")) {
-                window = true;
-                display = -1;
-                int nameAt = focus.startsWith("Window{") ? line.indexOf(" Window{") : -1;
-                name = nameAt >= 0 && line.endsWith("}:") ? line.substring(nameAt + 1, line.length() - 1) : "";
-                flags = null;
-                systemUi = presentation = obscured = onScreen = false;
-            } else if (window && line.startsWith("mDisplayId=")) {
-                Matcher id = DISPLAY.matcher(line);
-                if (id.find()) display = Integer.parseInt(id.group(1));
-            } else if (window && line.startsWith("mOwnerUid=")) {
-                systemUi = line.contains(" package=com.android.systemui ");
-            } else if (window && line.startsWith("mAttrs=")) {
-                presentation = TYPE.matcher(line).find();
-                if (display == 0 && !name.isEmpty()) flags = flags(line);
-            } else if (window && display == 0 && flags == null && line.startsWith("fl=")) {
-                flags = flags(line);
-            } else if (window && (line.contains(" mObscured=true") || line.startsWith("mObscured=true"))) {
-                obscured = true;
-            } else if (window && line.equals("isOnScreen=true")) {
-                onScreen = true;
-            } else if (window && line.startsWith("isVisible=")) {
-                if (systemUi && onScreen && line.equals("isVisible=true")) {
-                    if (display > 0 && presentation && !obscured) windows.blocked.add(display);
-                    if (display == 0 && !name.isEmpty()) {
-                        boolean separate = presentation && separateBouncer(name);
-                        if (name.equals(focus) && (separate || shade(name))) {
-                            credentialFocused = true;
-                            if (!obscured && unprotected(flags)) windows.credentialHost = name;
-                        }
-                        if (separate && bouncer == null) {
-                            // Some phones draw the bouncer over the shade while the shade keeps focus.
-                            bouncer = !obscured && unprotected(flags) ? name : "";
-                        }
-                    }
-                }
-                window = false;
-            }
-        }
-        if (!listed) throw new IOException("window manager did not list its windows");
-        if (credentialFocused && bouncer != null) windows.credentialHost = bouncer.isEmpty() ? null : bouncer;
-        return windows;
-    }
-
-    private static String flags(String line) {
-        Matcher flags = FLAGS.matcher(line);
-        return flags.find() ? flags.group(1).trim() : null;
-    }
-
-    private static boolean unprotected(String flags) {
-        if (flags == null || flags.isEmpty()) return false;
-        // WindowManager prints names on some builds and a hexadecimal mask on others.
-        String first = flags.split("\\s+", 2)[0];
-        if (first.matches("(?:0x)?[0-9a-fA-F]{1,8}")) {
-            return (Long.parseLong(first.startsWith("0x") ? first.substring(2) : first, 16)
-                    & LayoutParams.FLAG_SECURE) == 0;
-        }
-        return first.matches("[A-Z][A-Z0-9_]*") && !SECURE.matcher(flags).find();
-    }
-
-    private static boolean separateBouncer(String focus) {
-        return focus.endsWith(" Bouncer}") || focus.endsWith(" KeyguardBouncer}");
-    }
-
-    private static boolean shade(String focus) {
-        return focus.endsWith(" NotificationShade}") || focus.endsWith(" StatusBar}");
-    }
-
     private static boolean bouncerShowing(String host) throws IOException, InterruptedException {
-        if (separateBouncer(host)) return true;
+        if (WindowDump.isBouncer(host)) return true;
         // The notification shade also owns the clock and swipe screen. System UI must say
         // its credential view (the bouncer) is up before the shade counts as a prompt.
         Process dump = new ProcessBuilder("dumpsys", "-t", "1", "activity", "service",
@@ -180,33 +75,51 @@ final class AppKeyguard {
         }
     }
 
+    /**
+     * The credential prompt a Phone display is opened for: the window taking
+     * the password, and whether Android hides it from pictures.
+     */
+    static final class Prompt {
+        final String host;
+        final boolean secure;
+
+        Prompt(String host, boolean secure) {
+            this.host = host;
+            this.secure = secure;
+        }
+    }
+
     /** After dismissal has had a chance, check both displays and the normal primary-display capture. */
-    static String awaitCredentialMirror(int appDisplay, BooleanSupplier current) throws IOException, InterruptedException {
+    static Prompt awaitCredentialMirror(int appDisplay, BooleanSupplier current) throws IOException, InterruptedException {
         KeyguardManager keyguard = PhoneContext.get().getSystemService(KeyguardManager.class);
         if (keyguard == null || !keyguard.isDeviceSecure()) return null;
         long until = SystemClock.uptimeMillis() + CREDENTIAL_WAIT_MS;
         SystemClock.sleep(400);
         while (current.getAsBoolean() && showing() && SystemClock.uptimeMillis() < until) {
-            Windows before = windows("-a");
+            WindowDump before = windows("-a");
             if (!before.blocked.contains(appDisplay)) return null;
             String host = before.credentialHost;
-            if (host != null && bouncerShowing(host) && current.getAsBoolean() && mirrorHasPicture()) {
+            boolean secure = before.credentialSecure;
+            // A secure prompt is black in the mirror (MIUI marks its bouncer so), but
+            // the Phone display still takes the password: open it anyway.
+            if (host != null && bouncerShowing(host) && current.getAsBoolean() && (secure || mirrorHasPicture())) {
                 // Authentication or a window transition may have happened during capture.
-                if (sameCredentialWindow(appDisplay, host) && current.getAsBoolean()) return host;
+                if (sameCredentialWindow(appDisplay, host, secure) && current.getAsBoolean()) return new Prompt(host, secure);
             }
             SystemClock.sleep(200);
         }
         return null;
     }
 
-    static boolean credentialStillVisible(int appDisplay, String host) throws IOException, InterruptedException {
-        return sameCredentialWindow(appDisplay, host) && mirrorHasPicture();
+    static boolean credentialStillVisible(int appDisplay, Prompt prompt) throws IOException, InterruptedException {
+        return sameCredentialWindow(appDisplay, prompt.host, prompt.secure);
     }
 
-    private static boolean sameCredentialWindow(int appDisplay, String host) throws IOException, InterruptedException {
+    private static boolean sameCredentialWindow(int appDisplay, String host, boolean secure) throws IOException, InterruptedException {
         if (!showing() || litDisplay() == null) return false;
-        Windows windows = windows("-a");
-        return windows.blocked.contains(appDisplay) && host.equals(windows.credentialHost) && bouncerShowing(host);
+        WindowDump windows = windows("-a");
+        return windows.blocked.contains(appDisplay) && host.equals(windows.credentialHost) && bouncerShowing(host)
+                && (secure || mirrorHasPicture());
     }
 
     private static Display litDisplay() {
