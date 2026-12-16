@@ -1445,6 +1445,13 @@
     font-weight: 600;
     color: var(--ink-3);
   }
+  /* Under a menu item that needs a word: a footnote, not a label above one. */
+  .menu-hint {
+    margin: -4px 0 2px;
+    padding: 0 10px 4px 32px;
+    font-size: 11px;
+    color: var(--ink-3);
+  }
   .menu-sep {
     height: 1px;
     margin: 5px 6px;

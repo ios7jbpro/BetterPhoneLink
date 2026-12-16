@@ -1,3 +1,17 @@
+/**
+ * Starting with the computer (src-tauri/src/autostart.rs).
+ *
+ * `supported` is false on a host where the app does not set this up itself —
+ * Linux, where each desktop has its own startup list and the app does not
+ * write into it.
+ */
+export interface AutostartState {
+  supported: boolean;
+  on: boolean;
+  /** Why the switch is not drawn, when it is not. */
+  reason?: string | null;
+}
+
 export interface DeviceInfo {
   serial: string;
   state: string; // "device" | "unauthorized" | "offline" | ...

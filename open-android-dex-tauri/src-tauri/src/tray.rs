@@ -16,9 +16,12 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
+};
 
 use crate::{adb, apps, notifications};
 
@@ -38,6 +41,13 @@ const JUST_HID: Duration = Duration::from_millis(300);
 
 /// The icon exists: the window can be hidden to it and brought back from it.
 static READY: AtomicBool = AtomicBool::new(false);
+
+/// The tray menu's switch for starting with the computer: ticked or not.
+static STARTS_WITH: AtomicBool = AtomicBool::new(false);
+
+/// The menu's switch item itself, kept so a flip can re-tick it. A tray's own
+/// handle can't reach into its menu, but the item can tick itself.
+static START_ITEM: Mutex<Option<CheckMenuItem<tauri::Wry>>> = Mutex::new(None);
 static HID_AT: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// Whether closing the main window may hide it: there is an icon to bring it back from.
@@ -48,19 +58,75 @@ pub fn ready() -> bool {
 /// At start: the icon and its menu, and the flyout, hidden.
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Open BetterPhoneLink", true, None::<&str>)?;
+    // The window is usually away, so the switch is here as well as on the page
+    // (App.tsx). Not drawn where the host has no such thing: a tick that does
+    // nothing is worse than none.
+    let autostart = crate::autostart::state();
+    STARTS_WITH.store(autostart.on, Ordering::SeqCst);
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let start = if autostart.supported {
+        Some(CheckMenuItem::with_id(
+            app,
+            "start-with",
+            "Start with the computer",
+            true,
+            autostart.on,
+            None::<&str>,
+        )?)
+    } else {
+        None
+    };
+    // Two shapes rather than one list with a hole in it: the menu is built once
+    // at start, and each arm keeps its items' own types.
+    *START_ITEM.lock().unwrap_or_else(|e| e.into_inner()) = start.clone();
+    let menu = match &start {
+        Some(start) => Menu::with_items(
+            app,
+            &[
+                &show,
+                &PredefinedMenuItem::separator(app)?,
+                start,
+                &PredefinedMenuItem::separator(app)?,
+                &quit,
+            ],
+        )?,
+        None => Menu::with_items(app, &[&show, &PredefinedMenuItem::separator(app)?, &quit])?,
+    };
     let mut icon = TrayIconBuilder::with_id("main")
         .tooltip("BetterPhoneLink")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => apps::pin::show_main(app),
+            "start-with" => {
+                let on = !STARTS_WITH.load(Ordering::SeqCst);
+                match crate::autostart::set(app, on) {
+                    Ok(()) => {
+                        STARTS_WITH.store(on, Ordering::SeqCst);
+                        if let Some(item) = START_ITEM
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .as_ref()
+                        {
+                            let _ = item.set_checked(on);
+                        }
+                        let _ = app.emit("autostart:changed", crate::autostart::state());
+                    }
+                    Err(e) => log::warn!("autostart: {e}"),
+                }
+            }
             "quit" => crate::quit::request_quit(app),
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, position, .. } = event {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                rect,
+                position,
+                ..
+            } = event
+            {
                 toggle(tray.app_handle(), rect, position);
             }
         });
@@ -117,19 +183,31 @@ fn toggle(app: &AppHandle, rect: tauri::Rect, cursor: PhysicalPosition<f64>) {
         let _ = w.hide();
         return;
     }
-    if HID_AT.lock().unwrap_or_else(|e| e.into_inner()).is_some_and(|at| at.elapsed() < JUST_HID) {
+    if HID_AT
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some_and(|at| at.elapsed() < JUST_HID)
+    {
         return;
     }
     let icon_at = rect.position.to_physical::<f64>(1.0);
     let icon_size = rect.size.to_physical::<f64>(1.0);
     // The icon's own box when the system says it; else the pointer, which just clicked it.
     let (cx, top, bottom) = if icon_size.width > 0.0 {
-        (icon_at.x + icon_size.width / 2.0, icon_at.y, icon_at.y + icon_size.height)
+        (
+            icon_at.x + icon_size.width / 2.0,
+            icon_at.y,
+            icon_at.y + icon_size.height,
+        )
     } else {
         (cursor.x, cursor.y, cursor.y)
     };
     let _ = w.set_size(LogicalSize::new(WIDTH, HEIGHT));
-    let monitor = app.monitor_from_point(cx, top).ok().flatten().or_else(|| app.primary_monitor().ok().flatten());
+    let monitor = app
+        .monitor_from_point(cx, top)
+        .ok()
+        .flatten()
+        .or_else(|| app.primary_monitor().ok().flatten());
     let scale = monitor.as_ref().map(|m| m.scale_factor()).unwrap_or(1.0);
     let (width, height) = (WIDTH * scale, HEIGHT * scale);
     let gap = GAP * scale;
@@ -139,7 +217,11 @@ fn toggle(app: &AppHandle, rect: tauri::Rect, cursor: PhysicalPosition<f64>) {
             let (mw, mh) = (f64::from(m.size().width), f64::from(m.size().height));
             let x = (cx - width / 2.0).clamp(mx, (mx + mw - width).max(mx));
             // Above the icon when it is in the lower half of the screen, which is where a taskbar is.
-            let y = if top > my + mh / 2.0 { top - height - gap } else { bottom + gap };
+            let y = if top > my + mh / 2.0 {
+                top - height - gap
+            } else {
+                bottom + gap
+            };
             (x, y.clamp(my, (my + mh - height).max(my)))
         }
         None => (cx - width / 2.0, top - height - gap),
@@ -229,7 +311,11 @@ pub fn tray_summary(app: AppHandle) -> TraySummary {
                 .into_iter()
                 .map(|(pkg, e)| TrayApp {
                     icon: icon_of(&app, id, &pkg),
-                    label: if e.label.is_empty() { pkg.clone() } else { e.label },
+                    label: if e.label.is_empty() {
+                        pkg.clone()
+                    } else {
+                        e.label
+                    },
                     pkg,
                 })
                 .collect(),
@@ -238,7 +324,11 @@ pub fn tray_summary(app: AppHandle) -> TraySummary {
     let notes = notifications::recent(NOTES)
         .into_iter()
         .map(|n| TrayNote {
-            phone_name: phones.iter().find(|(p, _)| *p == n.phone).map(|(_, name)| name.clone()).unwrap_or_default(),
+            phone_name: phones
+                .iter()
+                .find(|(p, _)| *p == n.phone)
+                .map(|(_, name)| name.clone())
+                .unwrap_or_default(),
             icon: icon_of(&app, &n.phone, &n.pkg),
             phone: n.phone,
             key: n.key,
@@ -249,7 +339,11 @@ pub fn tray_summary(app: AppHandle) -> TraySummary {
             when: n.when,
         })
         .collect();
-    TraySummary { phones: listed, last, notifications: notes }
+    TraySummary {
+        phones: listed,
+        last,
+        notifications: notes,
+    }
 }
 
 /// An app of the flyout, clicked: its window, as the Apps tab opens it.

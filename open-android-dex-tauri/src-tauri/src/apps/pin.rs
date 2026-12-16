@@ -242,6 +242,17 @@ pub fn relaunch_command(pin: &Pin) -> Option<String> {
 /// A pin started this run, and nothing has shown the main window since.
 static HEADLESS: AtomicBool = AtomicBool::new(false);
 
+/// The system started this run at login (`autostart.rs`). The window is not
+/// made shown, but this is not a pin's run: nothing here ends with a window,
+/// and opening one does not make the run an ordinary one.
+static FROM_LOGIN: AtomicBool = AtomicBool::new(false);
+
+/// At start, before [`start`]: this run was the system's, at login.
+pub fn from_login() {
+    FROM_LOGIN.store(true, Ordering::SeqCst);
+    log::info!("autostart: started at login — the tray, and no window");
+}
+
 /// At start, before anything else: the main window, made here rather than from
 /// the config (`create: false`) so that it is made shown — as it always was,
 /// at once — or, when a pin started this run, made hidden: then the app's
@@ -258,8 +269,9 @@ pub fn start(app: &AppHandle, argv: &[String]) -> tauri::Result<()> {
         );
     }
     if let Some(config) = app.config().app.windows.iter().find(|w| w.label == MAIN) {
+        let shown = pinned.is_none() && !FROM_LOGIN.load(Ordering::SeqCst);
         let window = tauri::WebviewWindowBuilder::from_config(app, config)?
-            .visible(pinned.is_none())
+            .visible(shown)
             .build()?;
         // Asked for while it was being made — this app started again by hand
         // as its webview started — when it was not there to show yet.

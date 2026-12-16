@@ -34,6 +34,7 @@ import { Menu, MenuItem, Toast, useToast } from "./ui/kit";
 import { TitleBar, type Tab } from "./ui/TitleBar";
 import { IS_WINDOWS } from "./lib/host";
 import type {
+  AutostartState,
   DeviceInfo,
   KnownDevice,
   MirrorFailure,
@@ -673,6 +674,34 @@ export default function App() {
 
   // ── Help ──
   const [diagBusy, setDiagBusy] = useState(false);
+  /**
+   * Starting with the computer (autostart.rs). `null` while it is being read:
+   * the menu draws nothing rather than a switch of the wrong position. Read
+   * again on the tray's changes, which are the same setting.
+   */
+  const [autostart, setAutostart] = useState<AutostartState | null>(null);
+
+  useEffect(() => {
+    const read = () =>
+      invoke<AutostartState>("autostart_state")
+        .then(setAutostart)
+        .catch((e) => logWarn(`autostart: ${String(e)}`));
+    read();
+    const once = listen<AutostartState>("autostart:changed", (e) => setAutostart(e.payload));
+    return () => {
+      once.then((un) => un()).catch(() => {});
+    };
+  }, []);
+
+  const toggleAutostart = useCallback(async () => {
+    if (!autostart) return;
+    try {
+      setAutostart(await invoke<AutostartState>("autostart_set", { on: !autostart.on }));
+    } catch (e) {
+      logError(`autostart: ${String(e)}`);
+      say("Couldn't change that setting", "bad", String(e));
+    }
+  }, [autostart, say]);
 
   const openLog = useCallback(() => {
     invoke("diag_reveal", { path: null }).catch((e) => {
@@ -949,6 +978,14 @@ export default function App() {
             <MenuItem icon="activity" disabled={diagBusy} onSelect={pick(collectDiagnostics)}>
               {diagBusy ? "Creating report…" : "Create a diagnostics report"}
             </MenuItem>
+            {autostart?.supported && (
+              <MenuItem icon="power" checked={autostart.on} onSelect={pick(toggleAutostart)}>
+                Start with the computer
+              </MenuItem>
+            )}
+            {autostart?.supported && (
+              <p className="menu-hint">It starts in the tray, with no window</p>
+            )}
             <div className="menu-sep" />
             <p className="menu-label">If the desktop is stuck</p>
             <MenuItem icon="home" onSelect={pick(backToLauncher)}>

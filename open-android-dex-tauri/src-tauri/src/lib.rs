@@ -1,5 +1,6 @@
 mod adb;
 mod apps;
+mod autostart;
 mod battery;
 mod deskbar;
 mod diag;
@@ -28,7 +29,13 @@ mod wm;
 /// examples/app_window.rs. Not part of the app.
 #[cfg(windows)]
 #[doc(hidden)]
-pub fn app_window_probe(serial: &str, socket: &str, pkg: &str, label: &str, icon_png: Option<Vec<u8>>) -> Result<(), String> {
+pub fn app_window_probe(
+    serial: &str,
+    socket: &str,
+    pkg: &str,
+    label: &str,
+    icon_png: Option<Vec<u8>>,
+) -> Result<(), String> {
     apps::probe(serial, socket, pkg, label, icon_png)
 }
 
@@ -191,7 +198,9 @@ pub fn run() {
             tray::tray_open_app,
             tray::tray_open_notification,
             tray::tray_show_main,
-            tray::tray_hide
+            tray::tray_hide,
+            autostart::autostart_state,
+            autostart::autostart_set
         ])
         .on_window_event(|window, event| match event {
             // The main window's close is the app's: it asks first when that
@@ -208,6 +217,14 @@ pub fn run() {
         })
         .setup(|app| {
             let argv: Vec<String> = std::env::args().collect();
+            // Started by the system at login: the tray, and no window. Set
+            // before the window is made, which happens just below.
+            if autostart::from_args(&argv) {
+                apps::pin::from_login();
+            }
+            // An entry that is on keeps naming this copy of the app, wherever
+            // an update or a move has put it (autostart.rs).
+            autostart::heal();
             // The window, made first and shown at once — unless a pinned phone
             // app started this run: then that app's window is all there is to
             // see, and this one waits until it is wanted (apps/pin.rs).
@@ -243,7 +260,9 @@ pub fn run() {
         .run(|app, event| match event {
             // A phone app kept in the Dock, clicked: the URL it hands this app (apps/pin.rs).
             #[cfg(target_os = "macos")]
-            tauri::RunEvent::Opened { urls } => apps::open_from_urls(app, urls.iter().map(|u| u.as_str())),
+            tauri::RunEvent::Opened { urls } => {
+                apps::open_from_urls(app, urls.iter().map(|u| u.as_str()))
+            }
             // This app's own Dock icon: its window, if a pinned app started this run without it.
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Reopen { .. } => apps::pin::reopened(app),
