@@ -1088,6 +1088,7 @@ export default function App() {
                 key={readyDevice?.serial ?? ""}
                 device={readyDevice}
                 phoneDisplayOpen={!!sessions[`${readyDevice?.hardwareSerial ?? readyDevice?.serial}|phone-display`]}
+                virtualDesktopOpen={!!sessions[`${readyDevice?.hardwareSerial ?? readyDevice?.serial}|virtual-desktop`]}
                 say={say}
               />
             )

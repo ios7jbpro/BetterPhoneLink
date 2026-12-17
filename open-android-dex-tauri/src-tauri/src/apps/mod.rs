@@ -406,6 +406,13 @@ pub fn apps_phone_display(app: tauri::AppHandle, serial: String) -> Result<(), S
     crate::scrcpy::open_phone_display(app, way.serial, way.phone, None)
 }
 
+/// Open or focus the selected phone's plain scrcpy virtual desktop.
+#[tauri::command(async)]
+pub fn apps_virtual_desktop(app: tauri::AppHandle, serial: String) -> Result<(), String> {
+    let way = way_to(&app, &serial);
+    crate::scrcpy::open_virtual_desktop(app, way.serial, way.phone, way.name)
+}
+
 /// Files dropped on this app's main window, for the phone it shows: into its
 /// Download folder, an APK installed — what a drop on an app window's title
 /// bar does (doc/apps-on-pc.md, "Dropping files"). `events` hears how it

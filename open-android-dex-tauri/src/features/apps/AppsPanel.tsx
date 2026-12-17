@@ -80,11 +80,13 @@ const kept: { serial?: string; apps?: PhoneApp[]; query: string } = { query: "" 
 export function AppsPanel({
   device,
   phoneDisplayOpen,
+  virtualDesktopOpen,
   say,
 }: {
   /** The phone the apps are on: the one a desktop launch would use. */
   device?: DeviceInfo;
   phoneDisplayOpen: boolean;
+  virtualDesktopOpen: boolean;
   say: (text: string, tone?: "ok" | "warn" | "bad" | "info", detail?: string) => void;
 }) {
   const serial = device?.serial;
@@ -96,6 +98,7 @@ export function AppsPanel({
   /** The app a click is opening, until its window says it is up. */
   const [opening, setOpening] = useState<string | null>(null);
   const [openingPhoneDisplay, setOpeningPhoneDisplay] = useState(false);
+  const [openingVirtualDesktop, setOpeningVirtualDesktop] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const attempt = useRef(0);
   const [appsFirst, setAppsFirst] = useState(opensAppsOnConnect);
@@ -222,6 +225,7 @@ export function AppsPanel({
   );
 
   const showPhoneDisplay = "phone display".includes(query.trim().toLowerCase());
+  const showVirtualDesktop = "virtual desktop".includes(query.trim().toLowerCase());
   const openPhoneDisplay = () => {
     if (!serial || openingPhoneDisplay) return;
     setOpeningPhoneDisplay(true);
@@ -231,6 +235,16 @@ export function AppsPanel({
         say("Phone display couldn't open", "bad", String(e));
       })
       .finally(() => setOpeningPhoneDisplay(false));
+  };
+  const openVirtualDesktop = () => {
+    if (!serial || openingVirtualDesktop) return;
+    setOpeningVirtualDesktop(true);
+    invoke("apps_virtual_desktop", { serial })
+      .catch((e) => {
+        logError(`apps: opening Virtual desktop on ${serial}: ${String(e)}`);
+        say("Virtual desktop couldn't open", "bad", String(e));
+      })
+      .finally(() => setOpeningVirtualDesktop(false));
   };
 
   const shown = useMemo(() => {
@@ -300,6 +314,7 @@ export function AppsPanel({
               if (e.key === "Escape") setQuery("");
               if (e.key === "Enter") {
                 if (showPhoneDisplay) openPhoneDisplay();
+                else if (showVirtualDesktop) openVirtualDesktop();
                 else if (shown.length > 0) launch(shown[0]);
               }
             }}
@@ -308,7 +323,7 @@ export function AppsPanel({
         </label>
       </div>
 
-      {(showPhoneDisplay || shown.length > 0) && (
+      {(showPhoneDisplay || showVirtualDesktop || shown.length > 0) && (
         <div className="apps-grid" role="list">
           {showPhoneDisplay && (
             <button
@@ -326,6 +341,25 @@ export function AppsPanel({
                 {openingPhoneDisplay && <span className="spinner app-icon-spinner" aria-hidden="true" />}
               </span>
               <span className="app-label">Phone display</span>
+              <span className="app-dot" aria-hidden="true" />
+            </button>
+          )}
+          {showVirtualDesktop && (
+            <button
+              role="listitem"
+              className="app-tile"
+              onClick={openVirtualDesktop}
+              disabled={openingVirtualDesktop}
+              title="Virtual desktop"
+              data-open={virtualDesktopOpen || undefined}
+            >
+              <span className="app-icon">
+                <span className="app-icon-blank grid place-items-center text-[var(--accent)]">
+                  <Icon name="monitor" size={28} />
+                </span>
+                {openingVirtualDesktop && <span className="spinner app-icon-spinner" aria-hidden="true" />}
+              </span>
+              <span className="app-label">Virtual desktop</span>
               <span className="app-dot" aria-hidden="true" />
             </button>
           )}
@@ -371,7 +405,7 @@ export function AppsPanel({
         <Centered icon="alert" title="Your phone's apps didn't load" action={{ label: "Try again", onClick: refresh }}>
           {load.message}
         </Centered>
-      ) : !showPhoneDisplay && shown.length === 0 ? (
+      ) : !showPhoneDisplay && !showVirtualDesktop && shown.length === 0 ? (
         <Centered icon="search" title={`Nothing called “${query.trim()}”`}>
           Try another name.
         </Centered>

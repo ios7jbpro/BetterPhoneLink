@@ -23,6 +23,9 @@ const PHONE_DISPLAY_TITLE: &str = "Phone display";
 /// The same window when Android hides the credential prompt from pictures: it is
 /// black, so the title says where the password goes.
 const PHONE_DISPLAY_SECURE_TITLE: &str = "Phone display \u{2014} type your password";
+/// The Apps tab's plain scrcpy virtual display, keyed by the phone itself.
+const VIRTUAL_DESKTOP_SUFFIX: &str = "|virtual-desktop";
+const VIRTUAL_DESKTOP_TITLE: &str = "Virtual desktop";
 
 #[derive(Debug, Clone)]
 struct PhoneDisplay {
@@ -64,6 +67,9 @@ pub struct MirrorOptions {
     pub keep_active: bool,
     #[serde(default)]
     pub turn_screen_off: bool,
+    /// scrcpy --power-off-on-close: turn the phone's screen off when this session closes.
+    #[serde(default)]
+    pub power_off_on_close: bool,
     #[serde(default)]
     pub always_on_top: bool,
     #[serde(default)]
@@ -160,6 +166,12 @@ pub struct MirrorOptions {
     /// The Apps tab's physical-display mirror, keyed by the phone rather than its connection.
     #[serde(skip)]
     phone_display: Option<PhoneDisplay>,
+    /// The Apps tab's plain virtual display (scrcpy --new-display --flex-display),
+    /// keyed by the phone's ro.serialno. It is scrcpy's own display rather than the
+    /// app's desktop, so none of the desktop profile, density or launcher machinery
+    /// belongs to it. Never sent by the frontend.
+    #[serde(skip)]
+    virtual_desktop: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -173,6 +185,9 @@ impl MirrorOptions {
     /// first: it has neither a package nor a display and would otherwise
     /// collide with the plain phone-screen mirror.
     fn session_key(&self) -> String {
+        if let Some(phone) = &self.virtual_desktop {
+            return format!("{phone}{VIRTUAL_DESKTOP_SUFFIX}");
+        }
         if let Some(display) = &self.phone_display {
             return format!("{}{PHONE_DISPLAY_SUFFIX}", display.phone);
         }
@@ -264,6 +279,8 @@ pub struct MirrorState(pub Mutex<HashMap<String, SessionHandle>>);
 
 /// Serialize Phone display startups and their session status updates.
 static PHONE_DISPLAY_START: Mutex<()> = Mutex::new(());
+/// Serialize the Apps tab's Virtual desktop startups.
+static VIRTUAL_DESKTOP_START: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -336,6 +353,9 @@ fn build_args(opts: &MirrorOptions) -> Vec<String> {
     if opts.turn_screen_off {
         args.push("--turn-screen-off".into());
     }
+    if opts.power_off_on_close {
+        args.push("--power-off-on-close".into());
+    }
     if opts.always_on_top {
         args.push("--always-on-top".into());
     }
@@ -386,7 +406,10 @@ fn build_args(opts: &MirrorOptions) -> Vec<String> {
     // frame arrives this is all it shows. An empty virtual display is black,
     // so gray would flash on every desktop start and every reconnect.
     args.push("--background-color=000000".into());
-    if let Some(display) = &opts.new_display {
+    if opts.virtual_desktop.is_some() {
+        // Bare --new-display: the phone's own main-display size and density.
+        args.push("--new-display".into());
+    } else if let Some(display) = &opts.new_display {
         args.push(format!("--new-display={display}"));
         if opts.vd_no_decorations {
             args.push("--no-vd-system-decorations".into());
@@ -412,7 +435,11 @@ fn build_args(opts: &MirrorOptions) -> Vec<String> {
     // (display-scale.patch), while the client draws content in window
     // coordinates — points on a Mac — so unscaled would draw it twice as big.
     // Letterboxed, it fills the window one pixel for one.
-    if opts.flex.is_some() {
+    if opts.virtual_desktop.is_some() {
+        // The Apps tab's virtual desktop runs scrcpy's own flex display with its
+        // defaults, unlike the app desktop's letterboxed pixel-fit mode.
+        args.push("--flex-display".into());
+    } else if opts.flex.is_some() {
         args.push("--flex-display".into());
         args.push("--render-fit=letterbox".into());
     }
@@ -917,7 +944,7 @@ fn register_session(
     state.0.lock().unwrap().insert(key.clone(), handle);
     log::info!("scrcpy [{key}] started, pid {pid}");
 
-    if opts.flex.is_some() {
+    if opts.flex.is_some() && opts.virtual_desktop.is_none() {
         watch_window_scale(
             app.clone(),
             opts.serial.clone(),
@@ -2022,6 +2049,7 @@ fn audio_companion_options(serial: &str, dup: bool) -> MirrorOptions {
         vd_no_decorations: false,
         window_borderless: false,
         audio_playback: dup,
+        power_off_on_close: false,
         freeform: false,
         mouse_bind: None,
         mouse_mode: None,
@@ -2037,6 +2065,7 @@ fn audio_companion_options(serial: &str, dup: bool) -> MirrorOptions {
         app_id: None,
         icon_dir: None,
         phone_display: None,
+        virtual_desktop: None,
     }
 }
 
@@ -4391,7 +4420,7 @@ fn fallback_options(opts: &MirrorOptions) -> Option<MirrorOptions> {
         base_dpi,
         window: None,
         fitted: false,
-        flex: None,
+        flex: if opts.virtual_desktop.is_some() { opts.flex } else { None },
         audio: false,
         audio_playback: false,
         video_codec: None,
@@ -4513,18 +4542,20 @@ fn monitor(
                 log::error!("mirror [{key}] the reduced retry could not be spawned either");
             }
 
-            let _ = app.emit(
-                "mirror:failed",
-                serde_json::json!({
-                    "sessionKey": key,
-                    "serial": opts.serial,
-                    "reason": reason,
-                    "detail": tail,
-                }),
-            );
+            if opts.virtual_desktop.is_none() {
+                let _ = app.emit(
+                    "mirror:failed",
+                    serde_json::json!({
+                        "sessionKey": key,
+                        "serial": opts.serial,
+                        "reason": reason,
+                        "detail": tail,
+                    }),
+                );
+            }
             // fall through to cleanup: no reconnect loop for a configuration
             // that has already proved it cannot start
-        } else if !intentional && opts.auto_reconnect && !success {
+        } else if !intentional && opts.auto_reconnect && !success && opts.virtual_desktop.is_none() {
             // A game controller's /dev/uhid failed and took the session with it:
             // the sessions after this one go without controllers on this phone.
             if opts.gamepad && names_uhid_failure(&output_tail(&output, 30)) {
@@ -4553,7 +4584,12 @@ fn monitor(
             // set up, with nothing on the phone left to take it off again; the
             // window starts it over instead, as a fresh connect does.
             let back = wait_for_device(&app, &opts.serial, &stop) && !stop.load(Ordering::SeqCst);
-            if back && opts.new_display.is_some() && opts.app_package.is_none() && !desktop_still_set_up(&app, &opts.serial) {
+            if back
+                && opts.new_display.is_some()
+                && opts.app_package.is_none()
+                && opts.virtual_desktop.is_none()
+                && !desktop_still_set_up(&app, &opts.serial)
+            {
                 log::info!("mirror [{key}] the phone undid the session while it was away — setting it up again");
                 let _ = app.emit("desktop:relaunch", serde_json::json!({ "sessionKey": key }));
             } else if back {
@@ -4561,11 +4597,17 @@ fn monitor(
                 // reconnect — unless this session only got going by dropping
                 // those very settings, in which case restoring them from the
                 // store would re-break it.
-                if !tried_fallback {
+                if !tried_fallback && opts.virtual_desktop.is_none() {
                     apply_stored_config(&app, &mut opts);
                 }
-                let remembered = reopen_where_it_was(&app, &mut opts);
-                apply_stored_density(&app, &mut opts);
+                let remembered = if opts.virtual_desktop.is_some() {
+                    None
+                } else {
+                    reopen_where_it_was(&app, &mut opts)
+                };
+                if opts.virtual_desktop.is_none() {
+                    apply_stored_density(&app, &mut opts);
+                }
                 match spawn_scrcpy(&app, &opts) {
                     Ok(new_child) => {
                         let next = register_session(&app, &opts, new_child, stop.clone());
@@ -4596,7 +4638,10 @@ fn monitor(
                         // The audio companion has no reconnect of its own — it
                         // died with the cable. A desktop that just came back
                         // brings it back too.
-                        if opts.new_display.is_some() && opts.app_package.is_none() {
+                        if opts.new_display.is_some()
+                            && opts.app_package.is_none()
+                            && opts.virtual_desktop.is_none()
+                        {
                             reconcile_audio_session_bg(&app, &opts.serial);
                         }
                         continue;
@@ -4609,6 +4654,7 @@ fn monitor(
         // EOF releases the panel independently of any app windows still open.
         drop(panel);
         let _phone_display = opts.phone_display.as_ref().map(|_| PHONE_DISPLAY_START.lock().unwrap());
+        let _virtual_desktop = opts.virtual_desktop.as_ref().map(|_| VIRTUAL_DESKTOP_START.lock().unwrap());
         // Final cleanup — only remove the entry if it is still ours.
         let state = app.state::<MirrorState>();
         let removed = {
@@ -4625,14 +4671,19 @@ fn monitor(
         // feeding the device log, which would otherwise outlive every session
         // the user ever started.
         stop.store(true, Ordering::SeqCst);
-        if opts.phone_display.is_some() {
+        if opts.phone_display.is_some() || opts.virtual_desktop.is_some() {
             if !removed {
                 break;
             }
             if !intentional && !success {
                 let reason = explain_failure(&output_tail(&output, 30));
+                let (pkg, label) = if opts.virtual_desktop.is_some() {
+                    ("virtual-desktop", VIRTUAL_DESKTOP_TITLE)
+                } else {
+                    ("phone-display", PHONE_DISPLAY_TITLE)
+                };
                 let _ = app.emit("apps:problem", serde_json::json!({
-                    "pkg": "phone-display", "label": PHONE_DISPLAY_TITLE, "message": reason,
+                    "pkg": pkg, "label": label, "message": reason,
                 }));
             }
         }
@@ -4650,7 +4701,11 @@ fn monitor(
         // never race a new desktop's freshly reconciled companion. A caller
         // that started a desktop for this serial earlier than that would have
         // its companion killed by this line — as silence, not as a leak.
-        if opts.new_display.is_some() && opts.app_package.is_none() && !opts.audio_only {
+        if opts.new_display.is_some()
+            && opts.app_package.is_none()
+            && !opts.audio_only
+            && opts.virtual_desktop.is_none()
+        {
             stop_audio_companion(&app, &opts.serial);
         }
         let app_window = opts.app_package.is_some();
@@ -4935,14 +4990,22 @@ pub fn start_mirror(app: AppHandle, mut options: MirrorOptions) -> Result<Sessio
     if options.serial.trim().is_empty() {
         return Err("no device serial given".into());
     }
-    // resolution/codec first: it rewrites the --new-display base that the
-    // density is appended to
-    apply_stored_config(&app, &mut options);
-    // A desktop that comes back — restarted for new settings, set up again
-    // after the phone undid it, moved onto Wi-Fi — opens where the last was.
-    let remembered = reopen_where_it_was(&app, &mut options);
-    // desktop displays are born at the user's chosen density — no zoom flash
-    apply_stored_density(&app, &mut options);
+    // The Apps tab's virtual desktop is scrcpy's own --new-display --flex-display
+    // session, not the app's desktop: stored desktop size/density/stream profile
+    // and remembered desktop window placement do not apply to it.
+    let remembered = if options.virtual_desktop.is_some() {
+        None
+    } else {
+        // resolution/codec first: it rewrites the --new-display base that the
+        // density is appended to
+        apply_stored_config(&app, &mut options);
+        // A desktop that comes back — restarted for new settings, set up again
+        // after the phone undid it, moved onto Wi-Fi — opens where the last was.
+        let remembered = reopen_where_it_was(&app, &mut options);
+        // desktop displays are born at the user's chosen density — no zoom flash
+        apply_stored_density(&app, &mut options);
+        remembered
+    };
     let key = options.session_key();
     log::info!("── start session [{key}] ──");
     log::info!(
@@ -4990,8 +5053,9 @@ pub fn start_mirror(app: AppHandle, mut options: MirrorOptions) -> Result<Sessio
     // Game controllers, now that the preparation has asked about /dev/uhid.
     let phone = uhid_key(&app, &options.serial);
     let uhid = uhid_seen().lock().unwrap().get(&phone).copied();
-    options.gamepad = wants_gamepad(&options, &load_config(&app), uhid);
-    if options.new_display.is_some() && !options.audio_only {
+    options.gamepad = options.virtual_desktop.is_none()
+        && wants_gamepad(&options, &load_config(&app), uhid);
+    if options.new_display.is_some() && !options.audio_only && options.virtual_desktop.is_none() {
         log::info!(
             "game controllers in this session: {}",
             if options.gamepad { "yes" } else if uhid == Some(false) { "no, the phone's shell cannot open /dev/uhid, or a gamepad failed there" } else { "no" }
@@ -5035,7 +5099,10 @@ pub fn start_mirror(app: AppHandle, mut options: MirrorOptions) -> Result<Sessio
         },
     );
 
-    let shared = (options.freeform && options.new_display.is_some() && options.app_package.is_none())
+    let shared = (options.freeform
+        && options.new_display.is_some()
+        && options.app_package.is_none()
+        && options.virtual_desktop.is_none())
         .then(|| {
             let size = options.new_display.as_deref().and_then(parse_display_size);
             spawn_freeform_enforcer(
@@ -5052,7 +5119,11 @@ pub fn start_mirror(app: AppHandle, mut options: MirrorOptions) -> Result<Sessio
     // not — "phone only") to match the stored choice. On a thread, because
     // the reconcile asks the phone its API level and this command is on the
     // launch pipeline's critical path.
-    if options.new_display.is_some() && options.app_package.is_none() && !options.audio_only {
+    if options.new_display.is_some()
+        && options.app_package.is_none()
+        && !options.audio_only
+        && options.virtual_desktop.is_none()
+    {
         reconcile_audio_session_bg(&app, &options.serial);
     }
 
@@ -5123,6 +5194,70 @@ pub(crate) fn open_phone_display(
         while matches!(child.lock().unwrap().try_wait(), Ok(None)) {
             if Instant::now() >= until {
                 return Err("Phone display is still closing. Try again.".into());
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+    start_mirror(app, options).map(|_| ())
+}
+
+/// Open or focus the Apps tab's plain scrcpy virtual display: a new display of the
+/// phone's own size and density that follows the window, with scrcpy's own defaults
+/// for system decorations and launcher. On phones with a launcher available on
+/// secondary displays this shows their desktop directly.
+pub(crate) fn open_virtual_desktop(
+    app: AppHandle,
+    serial: String,
+    phone: String,
+    name: String,
+) -> Result<(), String> {
+    let name = name.trim();
+    let window_title = if name.is_empty() {
+        VIRTUAL_DESKTOP_TITLE.into()
+    } else {
+        format!("{name}(Virtual Display)")
+    };
+    let options = MirrorOptions {
+        serial,
+        window_title,
+        audio: true,
+        clipboard_autosync: true,
+        stay_awake: true,
+        keep_active: true,
+        turn_screen_off: true,
+        power_off_on_close: true,
+        new_display: Some(String::new()),
+        flex: Some(1.0),
+        virtual_desktop: Some(phone),
+        ..Default::default()
+    };
+    let key = options.session_key();
+    let _one = VIRTUAL_DESKTOP_START.lock().unwrap();
+    let mut closing = None;
+    let running = {
+        let state = app.state::<MirrorState>();
+        let mut sessions = state.0.lock().unwrap();
+        sessions.get_mut(&key).is_some_and(|s| {
+            if !matches!(s.child.lock().unwrap().try_wait(), Ok(None)) {
+                return false;
+            }
+            if s.stop_requested.load(Ordering::SeqCst) {
+                closing = Some(s.child.clone());
+                return false;
+            }
+            true
+        })
+    };
+    if running {
+        let _ = crate::embed::activate(&app, &key);
+        return Ok(());
+    }
+    if let Some(child) = closing {
+        // Windows may still be reaping a process just told to close.
+        let until = Instant::now() + Duration::from_secs(1);
+        while matches!(child.lock().unwrap().try_wait(), Ok(None)) {
+            if Instant::now() >= until {
+                return Err("Virtual desktop is still closing. Try again.".into());
             }
             thread::sleep(Duration::from_millis(20));
         }
@@ -5397,6 +5532,8 @@ pub fn running(app: &AppHandle) -> (Vec<String>, Vec<String>) {
             if s.unlock_owners.is_none() {
                 apps.push(PHONE_DISPLAY_TITLE.into());
             }
+        } else if key.ends_with(VIRTUAL_DESKTOP_SUFFIX) {
+            apps.push(VIRTUAL_DESKTOP_TITLE.into());
         } else if let Some(pkg) = &s.app_package {
             apps.push(pkg.clone());
         }
@@ -5438,8 +5575,11 @@ pub fn kill_all(app: &AppHandle) {
                 desktops.push((key.clone(), s.serial.clone(), s.display_id.load(Ordering::SeqCst)));
             }
             // AppServer releases the Apps windows' and Phone display's panel holds.
-            // Desktop cleanup would send those phones home and force-stop the launcher.
-            if key.ends_with("|audio") || key.ends_with(PHONE_DISPLAY_SUFFIX) {
+            // Nothing here set up the phone's desktop profile, so nothing is put back.
+            if key.ends_with("|audio")
+                || key.ends_with(PHONE_DISPLAY_SUFFIX)
+                || key.ends_with(VIRTUAL_DESKTOP_SUFFIX)
+            {
                 continue;
             }
             if !serials.contains(&s.serial) {
@@ -6019,6 +6159,43 @@ mod tests {
         assert!(!args
             .iter()
             .any(|a| a == "--keep-active" || a.starts_with("--background-color")));
+    }
+
+    #[test]
+    fn the_virtual_desktop_runs_the_plain_scrcpy_command() {
+        let opts = MirrorOptions {
+            serial: "adb-RFCXB0P02QZ-FeHcnj._adb-tls-connect._tcp".into(),
+            window_title: "S24 Ultra(Virtual Display)".into(),
+            audio: true,
+            clipboard_autosync: true,
+            stay_awake: true,
+            keep_active: true,
+            turn_screen_off: true,
+            power_off_on_close: true,
+            new_display: Some(String::new()),
+            flex: Some(1.0),
+            virtual_desktop: Some("RFCXB0P02QZ".into()),
+            ..Default::default()
+        };
+        assert_eq!(opts.session_key(), "RFCXB0P02QZ|virtual-desktop");
+        let args = build_args(&opts);
+        for flag in [
+            "--keep-active",
+            "--stay-awake",
+            "--turn-screen-off",
+            "--new-display",
+            "--flex-display",
+            "--power-off-on-close",
+        ] {
+            assert!(args.iter().any(|a| a == flag), "missing {flag} in {args:?}");
+        }
+        assert!(args.iter().any(|a| a == "--window-title=S24 Ultra(Virtual Display)"));
+        assert!(!args.iter().any(|a| a.starts_with("--new-display=")));
+        assert!(!args.iter().any(|a| a == "--no-vd-system-decorations"));
+        assert!(!args.iter().any(|a| a == "--no-audio"));
+        assert!(!args.iter().any(|a| a == "--render-fit=letterbox"));
+        assert!(!args.iter().any(|a| a.starts_with("--window-width")));
+        assert!(!args.iter().any(|a| a.starts_with("--window-height")));
     }
 
     /// The desktop and its audio companion are spawned back to back; on
