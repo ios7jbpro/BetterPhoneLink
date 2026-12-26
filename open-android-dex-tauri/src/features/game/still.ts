@@ -1,4 +1,4 @@
-import { avcC, codecString, splitAccessUnit } from "../remote/usb/h264";
+import { avcC, codecString, splitAccessUnit } from "./h264";
 
 /**
  * The game's picture as it was a moment ago, for the editor to place controls

@@ -124,13 +124,11 @@ pub const SLOTS: usize = 4;
 /// that connected while every slot was in use, waiting in that order: a slot
 /// let go of is the first waiting one's — a fifth controller is used as soon
 /// as one of the four goes, not only once it is connected again.
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) struct Seats<T> {
     pub slots: [Option<T>; SLOTS],
     waiting: Vec<T>,
 }
 
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 impl<T: Copy + PartialEq> Seats<T> {
     pub fn new() -> Seats<T> {
         Seats { slots: [None; SLOTS], waiting: Vec::new() }
@@ -170,9 +168,8 @@ impl<T: Copy + PartialEq> Seats<T> {
     }
 }
 
-// ── the controllers, and who hears them (Windows and Mac) ──
+// ── the controllers, and who hears them (Windows) ──
 
-#[cfg(any(windows, target_os = "macos"))]
 mod live {
     use super::{PadState, SLOTS};
     use std::collections::HashSet;
@@ -219,7 +216,6 @@ mod live {
 
 /// A controller's state put in as if the reader had read it; None, it went.
 /// The debug hook's way in, and the reader's.
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn feed(slot: u8, state: Option<PadState>) {
     if slot as usize >= SLOTS {
         return;
@@ -232,11 +228,7 @@ pub(crate) fn feed(slot: u8, state: Option<PadState>) {
     bell.notify_all();
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn feed(_slot: u8, _state: Option<PadState>) {}
-
 /// The controllers' thread, once: started with the first phone window.
-#[cfg(any(windows, target_os = "macos"))]
 pub fn start() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
@@ -244,19 +236,15 @@ pub fn start() {
     });
 }
 
-#[cfg(any(windows, target_os = "macos"))]
 fn run() {
     use std::time::Instant;
     let mut sent = live::Sent::default();
-    // Made with the first phone window. On a Mac kept for the app's life — gilrs's
-    // threads there and its HID manager have no way to end — reading on, not
-    // sending, while no phone window is open. On Windows dropped as the last
-    // phone window closes: its backend stops with it, and polls every 8 ms while
-    // it lives, which nobody without a phone window open should pay for.
+    // Made with the first phone window and dropped as the last phone window
+    // closes: its backend stops with it, and polls every 8 ms while it lives,
+    // which nobody without a phone window open should pay for.
     let mut reader: Option<reader::Reader> = None;
     let mut retry_at: Option<Instant> = None;
     let mut said_failed = false;
-    let mut said_idle = false;
     let mut dead_reads = 0u32;
     loop {
         let any = super::any_android_window();
@@ -272,17 +260,12 @@ fn run() {
                 }
             }
         }
-        if any {
-            said_idle = false;
-        } else {
+        if !any {
             // A controller is woken again by a window's use of it.
             sent.awake = [None; SLOTS];
-            if cfg!(windows) && reader.is_some() {
+            if reader.is_some() {
                 reader = None;
                 log::info!("game controllers: no phone window open, no longer read");
-            } else if reader.is_some() && !said_idle {
-                said_idle = true;
-                log::info!("game controllers: no phone window open, not sent");
             }
         }
         let wait = if any { live::LOOK_EVERY } else { live::IDLE_EVERY };
@@ -354,7 +337,6 @@ pub fn goes_to(awake: &mut Option<u64>, front: Option<u64>, state: &PadState) ->
 /// Each controller's state to the phone window in front, where it differs
 /// from what that window was sent — once the controller has been used; a
 /// controller that went, to every phone.
-#[cfg(any(windows, target_os = "macos"))]
 fn pass(sent: &mut live::Sent) {
     let slots = {
         let mut t = live::table().0.lock().unwrap();
@@ -407,8 +389,7 @@ pub const REFUSED: &str = "Your phone doesn't let a computer add a game controll
 pub const CLICK_FIRST: &str = "Click in the window to use your game controller here.";
 
 /// Reading real controllers: gilrs (doc/game-mode.md, "A controller is the
-/// phone's own") — Windows.Gaming.Input on Windows, IOKit HID on a Mac.
-#[cfg(any(windows, target_os = "macos"))]
+/// phone's own") — Windows.Gaming.Input on Windows.
 mod reader {
     use super::{axis, button, hat, live, trigger, PadState, SLOTS};
     use gilrs::ev::filter::{axis_dpad_to_button, deadzone, Filter, Jitter};
@@ -453,7 +434,7 @@ mod reader {
             // also says it is a joystick — is no controller here, as it is none
             // to SDL's game controllers (scrcpy's).
             let sdl = g.mapping_source() == MappingSource::SdlMappings;
-            let windows_gamepad = cfg!(windows) && g.uuid() == [0u8; 16];
+            let windows_gamepad = g.uuid() == [0u8; 16];
             if !super::usable(sdl, windows_gamepad) {
                 log::info!("game controllers: {name} connected, but it has no controller layout here: it is not used");
                 return;

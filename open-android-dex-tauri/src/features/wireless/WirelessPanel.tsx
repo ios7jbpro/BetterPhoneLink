@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { invoke } from "@tauri-apps/api/core";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { error as logError, info as logInfo } from "@tauri-apps/plugin-log";
-import { IS_WINDOWS, MDNS_HINT, THIS_COMPUTER, THIS_COMPUTER_CAP } from "../../lib/host";
+import { THIS_COMPUTER, THIS_COMPUTER_CAP } from "../../lib/host";
 import type {
   DeviceInfo,
   KnownDevice,
@@ -346,7 +346,7 @@ export function WirelessPanel({
     <div className="callout callout-warn">
       <Icon name="alert" size={16} />
       <p>
-        {THIS_COMPUTER_CAP} can't find phones on the network ({support?.detail}), so pairing isn't available. {MDNS_HINT}{" "}
+        {THIS_COMPUTER_CAP} can't find phones on the network ({support?.detail}), so pairing isn't available.{" "}
         Connecting with a cable once doesn't need it.
       </p>
     </div>
@@ -411,17 +411,11 @@ export function WirelessPanel({
 
       <section>
         <p className="section-label mb-2 px-1">{known.length > 0 ? "Add another phone" : "Choose a way to connect"}</p>
-        <div role="radiogroup" aria-label="Ways to connect over Wi-Fi" className={`grid gap-2 ${IS_WINDOWS ? "grid-cols-4" : "grid-cols-3"}`}>
+        <div role="radiogroup" aria-label="Ways to connect over Wi-Fi" className="grid grid-cols-4 gap-2">
           <WayCard way="usb" current={way} onPick={setWay} icon="cable" title="Cable, once" hint="Any phone · easiest" />
           <WayCard way="qr" current={way} onPick={setWay} icon="qr" title="Scan a code" hint="Android 11 or newer" />
           <WayCard way="code" current={way} onPick={setWay} icon="keypad" title="Type a code" hint="Android 11 or newer" />
-          {/* Windows only, and asked as such. Miracast is a Windows receiver:
-              this way used to be drawn for anything that was not a Mac, which
-              made it appear on Linux, where every step behind it leads to a
-              Settings page that does not exist. */}
-          {IS_WINDOWS && (
-            <WayCard way="project" current={way} onPick={setWay} icon="cast" title="Samsung DeX" hint="Samsung · no USB debugging" />
-          )}
+          <WayCard way="project" current={way} onPick={setWay} icon="cast" title="Samsung DeX" hint="Samsung · no USB debugging" />
         </div>
 
         <div key={way} className="card fade-in mt-2.5 px-4 py-4">
@@ -449,9 +443,7 @@ export function WirelessPanel({
                 <ol className="howto">
                   <li>Connect your phone with a USB cable.</li>
                   <li>
-                    {IS_WINDOWS
-                      ? <>Choose <P>Set up Wi‑Fi</P> under <P>Wi‑Fi</P>.</>
-                      : <>Choose <P>Go wireless</P> on the screen that appears here.</>}
+                    Choose <P>Set up Wi‑Fi</P> under <P>Wi‑Fi</P>.
                   </li>
                   <li>Unplug the cable. From then on it connects over Wi‑Fi, until the phone restarts.</li>
                 </ol>

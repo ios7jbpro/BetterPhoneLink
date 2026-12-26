@@ -727,8 +727,7 @@ public final class CaptionService extends AccessibilityService {
                 && !FileTransferActivity.class.getName().equals(t.activity)
                 && !LinuxRemoteActivity.class.getName().equals(t.activity)
                 && !LinuxSettingsActivity.class.getName().equals(t.activity)
-                && !LinuxWindowActivity.class.getName().equals(t.activity)
-                && !WebActivity.class.getName().equals(t.activity);
+                && !LinuxWindowActivity.class.getName().equals(t.activity);
     }
 
     /** @return true if any caption geometry changed, i.e. windows are on the move. */

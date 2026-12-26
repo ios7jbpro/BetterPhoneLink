@@ -9,14 +9,11 @@ mod embed;
 mod files;
 mod gestures;
 mod hotkeys;
+mod linux_app;
 mod notifications;
-mod pmos;
 mod pointer_shape;
 mod projection;
 mod quit;
-mod remote;
-mod remote_desktop;
-mod remote_usb;
 mod scrcpy;
 mod send;
 mod shell;
@@ -27,7 +24,6 @@ mod wm;
 
 /// One phone app's window and nothing else, for trying it by hand —
 /// examples/app_window.rs. Not part of the app.
-#[cfg(windows)]
 #[doc(hidden)]
 pub fn app_window_probe(
     serial: &str,
@@ -39,23 +35,14 @@ pub fn app_window_probe(
     apps::probe(serial, socket, pkg, label, icon_png)
 }
 
-/// `ssh-proxy`: when ssh runs this binary as a phone's ProxyCommand, that is
-/// all it is — see remote::run_cli. `Some(exit code)` when it was that.
-pub fn remote_cli() -> Option<i32> {
-    remote::run_cli()
-}
-
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // A phone app opened at start (a pinned taskbar button) is timed from here.
     apps::note_start();
-    let mut builder = tauri::Builder::default();
 
-    #[cfg(desktop)]
-    {
-        // note: no window-state plugin — the launcher window is a fixed-size
-        // status surface; tauri.conf.json is the single source of truth.
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+    // note: no window-state plugin — the launcher window is a fixed-size
+    // status surface; tauri.conf.json is the single source of truth.
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             // A phone app pinned to the taskbar, clicked: its window, not this one.
             if apps::open_from_args(app, &argv) {
                 return;
@@ -63,14 +50,10 @@ pub fn run() {
             // This app started again by hand: its window — shown, if a pinned
             // app started this run without it (apps/pin.rs).
             apps::pin::show_main(app);
-        }));
-    }
-
-    builder
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_os::init())
         // Every step of a launch is written to disk — see diag.rs for why the
         // plugin's defaults (40 KB, keep one, no adb/scrcpy detail) left a
         // failed connection with nothing to look at.
@@ -117,37 +100,8 @@ pub fn run() {
             diag::diag_collect,
             diag::diag_log_path,
             diag::diag_reveal,
-            remote::remote_phones,
-            remote::remote_pair_code,
-            remote::remote_pair_usb,
-            remote::remote_usb_status,
-            remote::remote_forget,
-            remote::remote_probe,
-            remote::remote_open_terminal,
-            remote::remote_open_vscode,
-            remote_desktop::remote_open_desktop,
-            remote_desktop::remote_desktop_connect,
-            remote_desktop::remote_desktop_put,
-            remote_desktop::remote_desktop_put_cancel,
-            remote_desktop::remote_desktop_inbox,
-            remote_desktop::remote_desktop_stream,
-            remote_desktop::remote_open_phone,
-            remote_desktop::remote_phone_view_set,
-            remote_desktop::remote_phone_stream,
-            remote_desktop::remote_desktop_reveal,
-            remote_usb::remote_desktop_usb,
-            pmos::pmos_status,
-            pmos::pmos_pair,
-            pmos::pmos_forget,
-            pmos::pmos_open,
-            pmos::pmos_close,
-            pmos::pmos_session,
-            pmos::pmos_window_link,
-            pmos::pmos_put,
-            pmos::pmos_put_cancel,
-            pmos::pmos_apps,
-            pmos::pmos_open_app,
-            pmos::pmos_app_windows,
+            linux_app::linux_app_status,
+            linux_app::linux_app_install,
             battery::phone_batteries,
             apps::apps_prepare,
             apps::apps_screen_off,
@@ -209,11 +163,6 @@ pub fn run() {
             tauri::WindowEvent::CloseRequested { api, .. } => quit::close_requested(window, api),
             // The tray's flyout goes when it loses the keys.
             tauri::WindowEvent::Focused(focused) => tray::focus_changed(window, *focused),
-            // A phone's desktop window takes its local port and its tunnel with it.
-            tauri::WindowEvent::Destroyed => {
-                remote_desktop::window_closed(window.label());
-                pmos::window_closed(window.label());
-            }
             _ => {}
         })
         .setup(|app| {
@@ -235,19 +184,11 @@ pub fn run() {
                 log::warn!("tray: no icon ({e}); the window's close quits");
             }
             diag::log_startup(&app.handle().clone());
-            // The desktop's window is opened at the exact size of its content,
-            // which on a Mac means knowing the title bar above it — and AppKit
-            // only answers that on this thread.
-            display::measure_window_frame();
-            // Each paired phone's ProxyCommand names this binary by path, and
-            // an update or a move changes that path. Rewritten on every start
-            // so `ssh <phone>` follows the app wherever it is.
-            remote::refresh_ssh_files();
             // Before anything else touches the pad: if a previous run was
             // killed mid-session it left the host's own touchpad gestures
             // stood down, and this is the pass that gives them back.
             gestures::restore_host_settings(&app.handle().clone());
-            // Started from a phone app pinned to the taskbar or the Dock: that app's window.
+            // Started from a phone app pinned to the taskbar: that app's window.
             apps::open_at_startup(&app.handle().clone(), &argv);
             // The phone's notifications as this computer's own, for every phone
             // that is attached while they are on.
@@ -259,14 +200,6 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while running tauri application")
         .run(|app, event| match event {
-            // A phone app kept in the Dock, clicked: the URL it hands this app (apps/pin.rs).
-            #[cfg(target_os = "macos")]
-            tauri::RunEvent::Opened { urls } => {
-                apps::open_from_urls(app, urls.iter().map(|u| u.as_str()))
-            }
-            // This app's own Dock icon: its window, if a pinned app started this run without it.
-            #[cfg(target_os = "macos")]
-            tauri::RunEvent::Reopen { .. } => apps::pin::reopened(app),
             tauri::RunEvent::Exit => {
                 log::info!("── application exiting ──");
                 // Nothing ends the run a second time as its windows close below.
@@ -279,21 +212,17 @@ pub fn run() {
                 // phone at once — before the seconds the desktop's undo takes.
                 apps::shutdown(app);
                 scrcpy::kill_all(app);
-                // The reader owns a host-wide subscription and, on Windows, a
-                // registry change: neither may outlive the process, and the
-                // session's stop flag alone would race us to the door.
+                // The reader owns a host-wide subscription and a registry
+                // change: neither may outlive the process, and the session's
+                // stop flag alone would race us to the door.
                 gestures::stop_engine();
                 gestures::restore_host_settings(app);
-                // A keyboard hook must not outlive the process that owns its
-                // callback, and on macOS neither must an event tap.
+                // A keyboard hook must not outlive the process that owns its callback.
                 hotkeys::stop_engine();
                 // A bound listener must not outlive the process either, and
                 // the per-session stop flag alone races us to the door: the
                 // accept thread only observes it once per 200ms poll.
                 files::shutdown_all();
-                // Each open desktop window holds the phone awake; say goodbye.
-                remote_desktop::close_all();
-                pmos::close_all();
             }
             _ => {}
         });

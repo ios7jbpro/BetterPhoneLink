@@ -1,83 +1,94 @@
-# Open Android DeX (Tauri v2)
+# BetterPhoneLink (Tauri v2, Windows)
 
-Samsung-DeX-style desktop for Android phones, on **Windows and macOS**. See
-`../open-android-dex-tauri-plan.md` for the full phase plan.
+Samsung-DeX-style desktop and native phone-app windows for Android phones on
+**Windows 10 / 11**. Forked from Open Android DeX.
 
 ## Stack
 
-- **Tauri v2** (Rust backend) + React 19 + TypeScript + Vite + Tailwind v4
-- Bundled **adb** + **scrcpy** in `src-tauri/resources/bin/` (git-ignored — see
-  that directory's note in `.gitignore` for which archive to unpack there)
-- Plugins: store (settings), log, single-instance, clipboard, os
+- **Tauri v2** (Rust backend, `BetterPhoneLink.exe`) + React 19 + TypeScript + Vite + Tailwind v4
+- Bundled Windows **adb** + patched **scrcpy** + the ~1.76 MB pure-Java universal
+  launcher APK (`openandroiddex-launcher.apk`) + `openandroiddex-wmd.dex` in
+  `src-tauri/resources/bin/` (git-ignored — see `.gitignore` for which Windows
+  scrcpy archive to unpack there)
+- Native Win32 / Direct3D 11 / Media Foundation / Direct2D app-window renderer,
+  Windows toast notifications, game controller forwarding (`gilrs` over
+  `Windows.Gaming.Input`), and Precision Touchpad gesture hooks
+- On-demand Linux installer (`src-tauri/src/linux_app.rs`): downloads the
+  standalone `BetterPhoneLink-Linux.apk` (package `com.ccrstech.linuxondroid`)
+  from **https://github.com/ios7jbpro/BetterPhoneLink-Linux** GitHub Releases
+  over Windows WinHTTP, caches it locally, and installs it via ADB from the
+  Apps tab's **Linux** tile or the menu's **Install / Update Linux on phone** item
+- Tauri plugins: `opener`, `store`, `log`, `single-instance`, `clipboard-manager`
 
 ## Develop
 
-```
+```powershell
 npm install
 npm run tauri dev
 ```
 
-Requires Node ≥ 20, Rust (stable), and — because `npm run apk` rebuilds the two
-phone-side payloads on every run — a JDK 17+ and the Android SDK (platform
-`android-36`, build-tools with `d8`). Set `ANDROID_HOME` if the SDK is not in
-the default location for your platform; `JAVA_HOME` if you have no Android
-Studio. Set `SKIP_LAUNCHER_APK=1 SKIP_WMD_DEX=1` to work on the frontend
-without either.
+Requires **Windows 10/11**, **Node ≥ 20**, **Rust (stable)**, **VS Build Tools
+with the C++ workload**, **JDK 17+**, and the **Android SDK** (platform
+`android-36`, build-tools with `d8` and `aidl`). Set `ANDROID_HOME` if the SDK
+is not in `%LOCALAPPDATA%\Android\Sdk`, and `JAVA_HOME` if you do not have
+Android Studio's JBR.
 
-Per platform:
+`npm run tauri dev` runs `npm run apk` (`scripts/build-launcher-apk.mjs`) before
+starting Vite and Cargo. It builds and stages:
 
-- **Windows** — VS Build Tools with the C++ workload.
-- **macOS** — Xcode command line tools.
+1. `openandroiddex-launcher.apk` (`:app:assembleDebug` — pure-Java universal APK)
+2. `openandroiddex-wmd.dex` (uid-2000 window daemon)
+3. `scrcpy-server` (patched from upstream scrcpy)
+
+### Fast incremental builds & env flags
+
+`scripts/build-launcher-apk.mjs` hashes each leg's inputs (SHA-256) into
+`.cache/apk-build-stamps.json` and skips unchanged legs in a few milliseconds.
+Environment overrides:
+
+| Variable | Effect |
+|---|---|
+| `FORCE_REBUILD=1` | Ignore SHA-256 input stamps and rebuild every enabled leg |
+| `SKIP_LAUNCHER_APK=1` | Skip the `:app` Gradle APK build and keep the bundled APK |
+| `SKIP_WMD_DEX=1` | Skip the `openandroiddex-wmd.dex` build |
+| `SKIP_SCRCPY_SERVER=1` | Skip the patched `scrcpy-server` build |
+
+For frontend-only work with no JDK or Android SDK:
+
+```powershell
+$env:SKIP_LAUNCHER_APK="1"; $env:SKIP_WMD_DEX="1"; $env:SKIP_SCRCPY_SERVER="1"
+npm run tauri dev
+```
 
 ## Build
 
-```
+```powershell
 npm run tauri build
 ```
 
-- **Windows** → NSIS installer under `src-tauri/target/release/bundle/nsis/`.
-- **macOS** → `.app` and `.dmg` under `src-tauri/target/release/bundle/`.
+Produces the Windows NSIS installer under `src-tauri/target/release/bundle/nsis/`
+and `BetterPhoneLink.exe` under `src-tauri/target/release/`.
 
-## Platform differences
+### Build pipeline optimizations
 
-The phone-side half — launcher, taskbar, window daemon, captions, file drop —
-is identical on both hosts; it runs on the phone. Everything below is about the
-desktop side.
-
-| | Windows | macOS |
-|---|---|---|
-| Window chrome | custom titlebar, our own caption buttons | custom titlebar, native traffic lights (`titleBarStyle: Overlay`) |
-| Taskbar ⛶ fullscreen | borderless, covers the monitor | native Spaces fullscreen — **needs Accessibility permission** |
-| "Show desktop" | `AppActivate` via the shell | `NSRunningApplication`, no permission needed |
-| Wi-Fi discovery | firewall rule | **Local Network permission** (macOS 15+), declared in `Info.plist` |
-| Miracast ("Project to PC") | supported | not offered — macOS has no receiver a phone can cast DeX to |
-| Embedding scrcpy's window | `SetParent` reparenting (built, unused) | impossible; macOS has no cross-process reparenting |
-
-### macOS configuration files
-
-- `src-tauri/tauri.macos.conf.json` — merged over `tauri.conf.json` for macOS
-  builds only (Tauri v2 does this by file name). It sets the bundle targets to
-  `app`/`dmg`, and repeats the whole `app.windows[0]` object because the merge
-  **replaces arrays wholesale** rather than merging them.
-- `src-tauri/Info.plist` — merged into the generated one. It carries the Local
-  Network usage string and the Bonjour service types adb browses; without them
-  macOS denies discovery silently.
-
-### macOS permissions
-
-Neither is required to connect over USB and run the desktop.
-
-- **Local Network** — Wi-Fi connect routes. Prompted on first use.
-- **Accessibility** — only the taskbar's ⛶ fullscreen button, which resizes a
-  window belonging to `scrcpy`. Prompted the first time it is pressed. Because
-  release builds are signed ad-hoc rather than with a developer certificate,
-  macOS ties the grant to that exact build — after an update you may have to
-  toggle it off and on again.
+- **Rust library output:** `[lib] crate-type = ["rlib"]` in `src-tauri/Cargo.toml`
+  avoids building unnecessary `cdylib`/`staticlib` targets.
+- **Profile tuning:** `[profile.dev]` uses `debug = "line-tables-only"` with
+  `[profile.dev.package."*"] debug = 0`; `[profile.release]` uses
+  `debug = false`, `strip = "symbols"`, and `opt-level = "s"`.
+- **Fast linking:** `src-tauri/.cargo/config.toml` configures rustc's bundled
+  `rust-lld` linker for `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc`.
+- **Gradle tuning:** `../openandroiddex-launcher/gradle.properties` enables
+  `org.gradle.caching=true`, `org.gradle.parallel=true`,
+  `org.gradle.vfs.watch=true`, and `org.gradle.configuration-cache=true`.
+- **Payload stamp caching:** `scripts/build-launcher-apk.mjs` skips unchanged
+  APK/DEX/scrcpy-server builds via SHA-256 input hashes and only refreshes
+  staged resource copies when content hashes differ.
 
 ## Glass design tokens
 
-The UI reads CSS variables set in `src/index.css` — the Phase 3 settings app
-drives these live:
+The UI reads CSS variables set in `src/index.css` — driven live by the settings
+surface:
 
 | Variable | Purpose |
 |---|---|
@@ -85,14 +96,3 @@ drives these live:
 | `--surface-alpha` | Surface transparency |
 | `--item-radius` | Item rounding |
 | `--accent` | Accent color |
-
-## Phase status
-
-- [x] Phase 0 — scaffold, glass shell, bundled adb/scrcpy resources, `adb version`/`devices` commands
-- [ ] Phase 1 — device manager (live tracking, wireless connect)
-- [ ] Phase 2 — mirroring MVP (scrcpy launcher)
-- [ ] Phase 3 — settings app (screenshot parity)
-- [ ] Phase 4 — DeX desktop shell (per-app virtual displays)
-- [ ] Phase 5 — embedded rendering (WebCodecs)
-- [ ] Phase 6 — companion services
-- [ ] Phase 7 — packaging

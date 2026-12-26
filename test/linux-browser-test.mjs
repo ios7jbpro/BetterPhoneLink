@@ -50,7 +50,7 @@ const ROOT = path.resolve(HERE, '..');
 const LAUNCHER = process.env.OADX_LAUNCHER_DIR || path.join(ROOT, 'openandroiddex-launcher/app/src/main/java/com/ccrstech/openandroiddex/launcher');
 // OADX_PAGE_DIR: another copy of the page to test (an older one, for a check
 // that must fail on it), leaving the repo's own to whatever else serves it.
-const ASSETS = process.env.OADX_PAGE_DIR || path.join(ROOT, 'openandroiddex-launcher/app/src/main/assets/linux/browser');
+const ASSETS = process.env.OADX_PAGE_DIR || path.join(ROOT, 'openandroiddex-launcher/linuxapp/src/main/assets/linux/browser');
 const args = process.argv.slice(2);
 const argOf = (name) => {
   const i = args.indexOf(name);

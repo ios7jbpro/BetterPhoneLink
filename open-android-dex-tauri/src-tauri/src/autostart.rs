@@ -54,64 +54,22 @@ pub struct State {
 }
 
 pub fn state() -> State {
-    #[cfg(windows)]
-    {
-        State {
-            supported: true,
-            on: windows_impl::read().is_some(),
-            reason: None,
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        State {
-            supported: true,
-            on: macos_impl::read(),
-            reason: None,
-        }
-    }
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        State {
-            supported: false,
-            on: false,
-            reason: Some("Set this in your desktop's own startup settings".into()),
-        }
+    State {
+        supported: true,
+        on: windows_impl::read().is_some(),
+        reason: None,
     }
 }
 
 /// Turn it on or off.
-pub fn set(app: &AppHandle, on: bool) -> Result<(), String> {
-    #[cfg(windows)]
-    {
-        let _ = app;
-        windows_impl::write(on)
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let _ = app;
-        macos_impl::write(on)
-    }
-    #[cfg(all(not(windows), not(target_os = "macos")))]
-    {
-        let _ = (app, on);
-        Err(state()
-            .reason
-            .unwrap_or_else(|| "Not supported on this PC".into()))
-    }
+pub fn set(_app: &AppHandle, on: bool) -> Result<(), String> {
+    windows_impl::write(on)
 }
 
 /// At start: an entry that is on is pointed at this copy of the app.
 pub fn heal() {
-    #[cfg(windows)]
     if windows_impl::read().is_some() {
         if let Err(e) = windows_impl::write(true) {
-            log::warn!("autostart: could not point the startup entry at this copy: {e}");
-        }
-    }
-    #[cfg(target_os = "macos")]
-    if macos_impl::read() {
-        if let Err(e) = macos_impl::write(true) {
             log::warn!("autostart: could not point the startup entry at this copy: {e}");
         }
     }
@@ -119,7 +77,6 @@ pub fn heal() {
 
 // ── Windows ────────────────────────────────────────────────────────────
 
-#[cfg(windows)]
 mod windows_impl {
     use windows::core::HSTRING;
     use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
@@ -202,112 +159,6 @@ mod windows_impl {
     }
 }
 
-// ── macOS ──────────────────────────────────────────────────────────────
-
-#[cfg(target_os = "macos")]
-mod macos_impl {
-    use std::path::PathBuf;
-    use std::process::Command;
-
-    /// The label macOS files this agent under, and how it is found again.
-    const LABEL: &str = "com.betterphonelink.autostart";
-
-    fn plist_path() -> Option<PathBuf> {
-        let home = std::env::var_os("HOME").map(PathBuf::from)?;
-        Some(
-            home.join("Library/LaunchAgents")
-                .join(format!("{LABEL}.plist")),
-        )
-    }
-
-    pub fn read() -> bool {
-        plist_path().is_some_and(|p| p.is_file())
-    }
-
-    /// The agent's file, as XML. Separated out so the shape can be tested
-    /// without touching the disk.
-    pub fn plist(command: &str) -> String {
-        let (program, args) = split_command(command);
-        let mut items = String::new();
-        items += &format!("    <string>{}</string>\n", xml(&program));
-        for arg in &args {
-            items += &format!("    <string>{}</string>\n", xml(arg));
-        }
-        format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-             <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
-             <plist version=\"1.0\">\n\
-             <dict>\n\
-             \x20   <key>Label</key>\n\
-             \x20   <string>{label}</string>\n\
-             \x20   <key>ProgramArguments</key>\n\
-             \x20   <array>\n{items}\x20   </array>\n\
-             \x20   <key>RunAtLoad</key>\n\
-             \x20   <true/>\n\
-             </dict>\n\
-             </plist>\n",
-            label = LABEL,
-            items = items,
-        )
-    }
-
-    /// `"…/App.app/Contents/MacOS/…" --autostart` back into its two parts.
-    fn split_command(command: &str) -> (String, Vec<String>) {
-        let trimmed = command.trim();
-        match trimmed.strip_prefix('"') {
-            Some(rest) => match rest.split_once('"') {
-                Some((program, args)) => (
-                    program.to_string(),
-                    args.split_whitespace().map(str::to_string).collect(),
-                ),
-                None => (rest.to_string(), Vec::new()),
-            },
-            None => {
-                let mut parts = trimmed.split_whitespace();
-                (
-                    parts.next().unwrap_or_default().to_string(),
-                    parts.map(str::to_string).collect(),
-                )
-            }
-        }
-    }
-
-    fn xml(s: &str) -> String {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    }
-
-    /// Write it on, naming this copy of the app, or take it off.
-    pub fn write(on: bool) -> Result<(), String> {
-        let Some(path) = plist_path() else {
-            return Err("Could not find your home folder".into());
-        };
-        // Unloaded first either way, so a login that already holds the old one
-        // picks up its replacement rather than keeping what it started with.
-        if path.is_file() {
-            let _ = Command::new("launchctl")
-                .args(["unload", &path.to_string_lossy()])
-                .status();
-        }
-        if !on {
-            return match std::fs::remove_file(&path) {
-                Ok(()) => Ok(()),
-                // Nothing there is the state that was asked for.
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                Err(e) => Err(format!("Could not remove the startup agent ({e})")),
-            };
-        }
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        std::fs::write(&path, plist(&super::command()?))
-            .map_err(|e| format!("Could not write the startup agent ({e})"))
-    }
-}
-
-// ── the command line both systems store ────────────────────────────────
-
 /// The switch, as the page asks for it.
 #[tauri::command]
 pub fn autostart_state() -> State {
@@ -324,16 +175,8 @@ pub fn autostart_set(app: AppHandle, on: bool) -> Result<State, String> {
 }
 
 /// This app, told to keep to the tray.
-#[cfg(windows)]
 fn command() -> Result<String, String> {
     let exe = crate::apps::pin::launcher().ok_or("Could not tell where this app is")?;
-    Ok(format!("\"{}\" {ARG}", exe.display()))
-}
-
-#[cfg(target_os = "macos")]
-fn command() -> Result<String, String> {
-    let exe =
-        std::env::current_exe().map_err(|e| format!("Could not tell where this app is ({e})"))?;
     Ok(format!("\"{}\" {ARG}", exe.display()))
 }
 

@@ -25,8 +25,6 @@
 //! side knows the screen.
 
 use std::collections::HashMap;
-#[cfg(target_os = "macos")]
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use tauri::{AppHandle, Manager};
 
@@ -55,11 +53,10 @@ pub const SIZE_FACTORS: [f64; 5] = [0.75, 0.875, 1.0, 1.25, 1.5];
 /// What scrcpy's `--window-*` options are measured in on this computer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Units {
-    /// macOS (and Wayland): window coordinates are points, pixels / scale.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))] // built on macOS
+    /// Scaled point coordinates (covered by unit tests).
+    #[cfg_attr(not(test), allow(dead_code))]
     Points,
-    /// Windows (and X11): window coordinates are physical pixels.
-    #[cfg_attr(target_os = "macos", allow(dead_code))] // built on Windows and Linux
+    /// Windows: window coordinates are physical pixels.
     Pixels,
 }
 
@@ -351,45 +348,6 @@ pub fn parse_texture_size(line: &str) -> Option<(u32, u32)> {
 
 // ── The screen ─────────────────────────────────────────────────────────────
 
-/// The height of a titled window's title bar on this Mac, in points: measured
-/// once on the main thread at start-up ([`measure_window_frame`]), 28 until
-/// then — what every macOS since 11 has drawn.
-#[cfg(target_os = "macos")]
-static TITLE_BAR_PT: AtomicU32 = AtomicU32::new(28);
-
-/// Measure the window frame AppKit will give scrcpy's window. Must run on the
-/// main thread, which is where Tauri's setup hook runs.
-#[cfg(target_os = "macos")]
-pub fn measure_window_frame() {
-    use objc2::MainThreadMarker;
-    use objc2_app_kit::{NSWindow, NSWindowStyleMask};
-    use objc2_foundation::{NSPoint, NSRect, NSSize};
-    let Some(mtm) = MainThreadMarker::new() else {
-        return;
-    };
-    let content = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(800.0, 600.0));
-    // SDL's style for a resizable window with a title, which scrcpy's is.
-    let style = NSWindowStyleMask::Titled
-        | NSWindowStyleMask::Closable
-        | NSWindowStyleMask::Miniaturizable
-        | NSWindowStyleMask::Resizable;
-    let frame = NSWindow::frameRectForContentRect_styleMask(content, style, mtm);
-    let bar = (frame.size.height - content.size.height).round();
-    if (0.0..100.0).contains(&bar) {
-        TITLE_BAR_PT.store(bar as u32, Ordering::Relaxed);
-        log::info!("display: window title bars are {bar} pt here");
-    }
-}
-
-#[cfg(not(target_os = "macos"))]
-pub fn measure_window_frame() {}
-
-/// The title bar [`measure_window_frame`] measured, in points.
-#[cfg(target_os = "macos")]
-pub fn title_bar_pt() -> u32 {
-    TITLE_BAR_PT.load(Ordering::Relaxed)
-}
-
 /// The frame scrcpy's window gets on a Windows screen at `scale`.
 ///
 /// AdjustWindowRectExForDpi with SDL's style for a resizable titled window
@@ -397,7 +355,6 @@ pub fn title_bar_pt() -> u32 {
 /// resize borders Windows 10 and 11 draw, so a window placed this way shows a
 /// few pixels of desktop beside it — the price of its caption landing exactly
 /// on the top of the work area.
-#[cfg(windows)]
 fn window_frame(scale: f64) -> Insets {
     use windows_sys::Win32::Foundation::RECT;
     use windows_sys::Win32::UI::HiDpi::AdjustWindowRectExForDpi;
@@ -429,12 +386,10 @@ fn window_frame(scale: f64) -> Insets {
     }
 }
 
-/// Whether a desktop here can follow its window. Where SDL measures windows in
-/// pixels (Windows) the phone gets their size as it is; on macOS, in points,
-/// the patched scrcpy server multiplies it. Linux is left fitted once: X11 and
-/// Wayland measure differently and neither has been tried.
+/// Whether a desktop here can follow its window. On Windows SDL measures windows
+/// in pixels so the phone gets their size directly.
 pub fn flex_supported() -> bool {
-    cfg!(any(target_os = "macos", windows))
+    true
 }
 
 /// The screen the desktop will open on when it is fitted once: the one the
@@ -457,29 +412,7 @@ pub fn main_screen(app: &AppHandle) -> Option<Screen> {
 fn screen_of(monitor: &tauri::Monitor) -> Screen {
     let work = monitor.work_area();
     let scale = monitor.scale_factor();
-    #[cfg(target_os = "macos")]
-    let (frame, units, place) = (
-        Insets {
-            top: (f64::from(TITLE_BAR_PT.load(Ordering::Relaxed)) * scale).round() as u32,
-            ..Insets::default()
-        },
-        Units::Points,
-        true,
-    );
-    #[cfg(windows)]
     let (frame, units, place) = (window_frame(scale), Units::Pixels, true);
-    // Neither the frame nor, on Wayland, the position can be known ahead: a
-    // title bar's worth is left for whichever draws it, and scrcpy places the
-    // window itself.
-    #[cfg(not(any(target_os = "macos", windows)))]
-    let (frame, units, place) = (
-        Insets {
-            top: (37.0 * scale).round() as u32,
-            ..Insets::default()
-        },
-        Units::Pixels,
-        false,
-    );
     Screen {
         work_x: work.position.x,
         work_y: work.position.y,
@@ -492,36 +425,6 @@ fn screen_of(monitor: &tauri::Monitor) -> Screen {
     }
 }
 
-/// The scale of the screen holding the point (`x`, `y`) in global points, or
-/// None off every screen: what a desktop following its window is re-scaled to
-/// when the window is dragged onto another screen (embed/macos.rs). Windows
-/// asks the window itself instead (GetDpiForWindow).
-#[cfg(target_os = "macos")]
-pub fn scale_at(app: &AppHandle, x: f64, y: f64) -> Option<f64> {
-    let monitors = app.available_monitors().ok()?;
-    monitors.iter().find_map(|m| {
-        let s = m.scale_factor();
-        let (mx, my) = (f64::from(m.position().x) / s, f64::from(m.position().y) / s);
-        let (mw, mh) = (f64::from(m.size().width) / s, f64::from(m.size().height) / s);
-        (x >= mx && x < mx + mw && y >= my && y < my + mh).then_some(s)
-    })
-}
-
-/// Whether the rect (`x`, `y`, `w`, `h`), in global points, is exactly one
-/// screen's whole area — a window in a fullscreen Space.
-#[cfg(target_os = "macos")]
-pub fn covers_a_screen(app: &AppHandle, x: f64, y: f64, w: f64, h: f64) -> bool {
-    let Ok(monitors) = app.available_monitors() else {
-        return false;
-    };
-    monitors.iter().any(|m| {
-        let s = m.scale_factor();
-        let (mx, my) = (f64::from(m.position().x) / s, f64::from(m.position().y) / s);
-        let (mw, mh) = (f64::from(m.size().width) / s, f64::from(m.size().height) / s);
-        (x - mx).abs() < 1.0 && (y - my).abs() < 1.0 && (w - mw).abs() < 1.0 && (h - mh).abs() < 1.0
-    })
-}
-
 /// Whether a window opened at `rect` would be on a screen at all: its middle
 /// is on one. A remembered window can outlive the monitor it was on.
 pub fn on_a_screen(app: &AppHandle, rect: WindowRect) -> bool {
@@ -531,10 +434,8 @@ pub fn on_a_screen(app: &AppHandle, rect: WindowRect) -> bool {
     let cx = f64::from(rect.x) + f64::from(rect.width) / 2.0;
     let cy = f64::from(rect.y) + f64::from(rect.height) / 2.0;
     monitors.iter().any(|m| {
-        // Window coordinates are points on macOS, pixels elsewhere (Units).
-        let s = if cfg!(target_os = "macos") { m.scale_factor() } else { 1.0 };
-        let (mx, my) = (f64::from(m.position().x) / s, f64::from(m.position().y) / s);
-        let (mw, mh) = (f64::from(m.size().width) / s, f64::from(m.size().height) / s);
+        let (mx, my) = (f64::from(m.position().x), f64::from(m.position().y));
+        let (mw, mh) = (f64::from(m.size().width), f64::from(m.size().height));
         cx >= mx && cx < mx + mw && cy >= my && cy < my + mh
     })
 }

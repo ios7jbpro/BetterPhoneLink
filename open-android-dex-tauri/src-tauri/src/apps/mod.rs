@@ -28,54 +28,37 @@
 //! scrcpy's window there, and the phone's Linux apps are not listed.
 
 mod adbsock;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod clipboard;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod controller;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod drops;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod fetch;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 pub(crate) mod game;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod gamepad;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+#[allow(dead_code)]
 mod h264;
 pub(crate) mod host;
 pub(crate) mod icons;
 mod keys;
 mod link;
-#[cfg(target_os = "macos")]
-mod mac;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod pad;
 pub(crate) mod pin;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod shape;
 pub(crate) mod shared;
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
 mod sound;
 pub(crate) mod usage;
-#[cfg(windows)]
 mod win;
 mod wire;
 
 pub(crate) use link::UnlockOwner;
 
 /// The window this computer draws a phone app in.
-#[cfg(target_os = "macos")]
-use mac as native;
-#[cfg(windows)]
 use win as native;
 
 /// A phone app's identity on Windows: its windows' taskbar button, and its notifications here.
-#[cfg(windows)]
 pub(crate) use win::app_user_model_id;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-#[cfg(any(windows, target_os = "macos"))]
 use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -86,7 +69,7 @@ use tauri::ipc::Channel;
 use tauri::Emitter;
 
 /// Whether this computer has a window of ours for a phone app, rather than scrcpy's.
-const NATIVE_WINDOWS: bool = cfg!(any(windows, target_os = "macos"));
+const NATIVE_WINDOWS: bool = true;
 
 /// One app the phone can open, as the Apps page shows it.
 #[derive(Debug, Clone, Serialize)]
@@ -605,51 +588,23 @@ fn window_of(phone: &str, pkg: &str) -> Option<Arc<native::Window>> {
 }
 
 /// Whether `pkg` from `phone` has a window here now.
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn has_window(_app: &tauri::AppHandle, phone: &str, pkg: &str) -> bool {
     window_of(phone, pkg).is_some()
 }
 
-/// Whether `pkg` from `phone` has a window here now: scrcpy's, on Linux.
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn has_window(app: &tauri::AppHandle, phone: &str, pkg: &str) -> bool {
-    app_session(app, phone, pkg).is_some()
-}
-
-/// `pkg`'s scrcpy window from `phone`, if one is open, whichever way the phone was reached.
-#[cfg(not(any(windows, target_os = "macos")))]
-fn app_session(app: &tauri::AppHandle, phone: &str, pkg: &str) -> Option<crate::scrcpy::SessionInfo> {
-    let devices = crate::adb::recent_devices(app, Duration::from_secs(3));
-    crate::scrcpy::list_mirror_sessions(app.clone())
-        .into_iter()
-        .find(|s| s.app_package.as_deref() == Some(pkg) && phone_of(&devices, &s.serial) == phone)
-}
-
 /// The key of `pkg`'s window from `phone`, if one is open: where a button of
 /// its notification that opens something should open it.
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn window_key(phone: &str, pkg: &str) -> Option<String> {
     window_of(phone, pkg).map(|w| w.key())
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn window_key(_phone: &str, _pkg: &str) -> Option<String> {
-    None
 }
 
 /// The phone app whose window is the one in front, if one is: its phone and
 /// its package. A notification of that app does not pop up over it — the
 /// person is looking at it — and goes quietly into the notification center.
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn front_app() -> Option<(String, String)> {
     let front = windows().lock().unwrap().values().find(|w| w.is_front()).cloned()?;
     let phone = kept().lock().unwrap().get(&front.id).map(|k| k.phone.clone())?;
     Some((phone, front.pkg.clone()))
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn front_app() -> Option<(String, String)> {
-    None
 }
 
 /// What a window's notes call its phone.
@@ -712,16 +667,12 @@ fn open_new(
     // The phone by its own serial, never by the way it is attached now: a
     // Wi-Fi address is another one next time (apps/pin.rs).
     let pinned = pin::Pin::new(phone, pkg);
-    #[cfg(windows)]
     let (relaunch, relaunch_icon) = (
         pinned.as_ref().and_then(pin::relaunch_command),
         icon.as_ref()
             .and_then(|png| icons::ico_file(app, phone, pkg, row.updated, png))
             .map(|p| format!("{},0", p.display())),
     );
-    // A Mac pins an app, not a window: there is no relaunch to give.
-    #[cfg(not(windows))]
-    let (relaunch, relaunch_icon) = (None, None);
     let id = NEXT_ID.fetch_add(1, Ordering::SeqCst);
     let cascade = windows().lock().unwrap().len() as u32;
     let spec = link::Spec {
@@ -1207,11 +1158,7 @@ fn give_up(w: &native::Window) {
     log::info!("apps [{}] {}: its phone did not come back", w.serial(), w.pkg);
     // On Windows a click on the window, or on its taskbar button — a pin's
     // click finds the window there, and never starts this app — is that.
-    let text = if cfg!(windows) {
-        "Your phone stopped answering. Click here to bring the app back."
-    } else {
-        "Your phone stopped answering. Open the app again to bring it back."
-    };
+    let text = "Your phone stopped answering. Click here to bring the app back.";
     note(w, Some(text.into()), true);
     w.say(Some(text.into()));
 }
@@ -1335,22 +1282,16 @@ fn front_android_window() -> Option<Arc<native::Window>> {
 }
 
 /// The game controls of the phone window in front — or, `any`, of the newest one (the debug hook's).
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn game_front(any: bool) -> Option<Arc<game::Session>> {
     let all = windows().lock().unwrap();
     let w = if any { all.values().filter(|w| w.game().is_some()).max_by_key(|w| w.id) } else { all.values().find(|w| w.is_front()) };
     w.and_then(|w| w.game())
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn game_front(_any: bool) -> Option<Arc<game::Session>> {
-    None
-}
-
 /// The debug hook's `reconnect`: the connection of the phone window in front
 /// (or, `any`, the newest) made again the way it goes now — as a move between
 /// the cable and Wi‑Fi makes it, without leaving the cable.
-#[cfg(all(debug_assertions, any(windows, target_os = "macos")))]
+#[cfg(debug_assertions)]
 pub(crate) fn reconnect_front(any: bool) -> Result<(), String> {
     let w = {
         let all = windows().lock().unwrap();
@@ -1361,14 +1302,9 @@ pub(crate) fn reconnect_front(any: bool) -> Result<(), String> {
     w.reconnect(route, false).map_err(|e| format!("{e:?}"))
 }
 
-#[cfg(all(debug_assertions, not(any(windows, target_os = "macos"))))]
-pub(crate) fn reconnect_front(_any: bool) -> Result<(), String> {
-    Err("no phone windows here".into())
-}
-
 /// The debug hook's `controller`: More's "Use phone as game controller" in
 /// the phone window in front (or, `any`, the newest), as its menu item does it.
-#[cfg(all(debug_assertions, any(windows, target_os = "macos")))]
+#[cfg(debug_assertions)]
 pub(crate) fn controller_front(any: bool) -> Result<(), String> {
     let w = {
         let all = windows().lock().unwrap();
@@ -1377,11 +1313,6 @@ pub(crate) fn controller_front(any: bool) -> Result<(), String> {
     };
     w.use_phone_controller();
     Ok(())
-}
-
-#[cfg(all(debug_assertions, not(any(windows, target_os = "macos"))))]
-pub(crate) fn controller_front(_any: bool) -> Result<(), String> {
-    Err("no phone windows here".into())
 }
 
 /// What a window of this app asks of it: its news, the clipboard, its sound
@@ -1628,24 +1559,6 @@ impl link::Host for WindowHost {
         std::thread::spawn(move || revive(&w, &device));
     }
 
-    /// The app as an application of its own in the Dock (apps/pin.rs), with
-    /// its icon at the Dock's size from the phone: the window's is a title bar's.
-    #[cfg(target_os = "macos")]
-    fn keep_in_dock(&self, window: Arc<dyn link::Surface>) {
-        let Some(want) = self.phone().and_then(|phone| pin::Pin::new(&phone, &self.pkg)) else { return };
-        let (app, serial) = (self.app.clone(), self.serial());
-        std::thread::spawn(move || {
-            let label = window.label();
-            window.note(Some(format!("Putting {label} in the Dock\u{2026}")), true);
-            let mut icon = None;
-            if let Some(server) = host::running(&serial) {
-                let _ = server.icons(std::slice::from_ref(&want.pkg), 256, |_, png| icon = Some(png));
-            }
-            let said = pin::keep_in_dock(&app, &want, &label, icon.as_deref()).unwrap_or_else(|e| e);
-            window.note(Some(said), false);
-        });
-    }
-
     fn keep_shape(&self, kept: shape::Shape) {
         if self.pkg.starts_with("linux:") {
             return;
@@ -1845,20 +1758,12 @@ fn window_act(a: pad::Act) {
 }
 
 /// The phone window `id` shows, while it is open (apps/controller.rs).
-#[cfg(any(windows, target_os = "macos"))]
 pub(crate) fn phone_of_window(id: u64) -> Option<String> {
     kept().lock().unwrap().get(&id).map(|k| k.phone.clone())
 }
 
-/// No windows of ours on this computer: none shows a phone.
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn phone_of_window(_id: u64) -> Option<String> {
-    None
-}
-
 /// A note in every window of `phone` here — the touchpad or the game
 /// controller kept off its screen, and back (apps/pad.rs, apps/controller.rs).
-#[cfg(any(windows, target_os = "macos"))]
 fn note_phone(phone: &str, text: Option<String>, busy: bool) {
     let ids: Vec<u64> = kept().lock().unwrap().iter().filter(|(_, k)| k.phone == phone).map(|(id, _)| *id).collect();
     let all: Vec<Arc<native::Window>> = {
@@ -1878,7 +1783,6 @@ fn note_phone(phone: &str, text: Option<String>, busy: bool) {
 /// Something copied that does not go (a password, an image) still changes
 /// what this computer holds: each phone forgets the text last handed over
 /// either way, so the same text copied on the phone after it is taken again.
-#[cfg(any(windows, target_os = "macos"))]
 fn watch_clipboard() {
     static WATCHING: std::sync::Once = std::sync::Once::new();
     WATCHING.call_once(|| {
@@ -1901,55 +1805,6 @@ fn watch_clipboard() {
     });
 }
 
-/// Elsewhere, scrcpy's own window does it: a display of its own for the app,
-/// which follows the window. The same phone and the same app, without this
-/// computer's GPU path — and without the phone's Linux apps, which are not
-/// Android packages scrcpy could start (they are not listed here).
-#[cfg(not(any(windows, target_os = "macos")))]
-fn open(
-    app: &tauri::AppHandle,
-    serial: &str,
-    pkg: &str,
-    _device: String,
-    _clicked: Instant,
-    _since: &'static str,
-) -> Result<(), String> {
-    if pkg.starts_with("linux:") {
-        return Err("Linux apps open in windows of their own on Windows and Mac. Here, open Linux's desktop from the Linux tab.".into());
-    }
-    let way = way_to(app, serial);
-    let row = rows().lock().unwrap().get(&way.phone).and_then(|t| t.get(pkg).cloned());
-    let label = row.map(|r| r.label).unwrap_or_else(|| pin::label_of(app, pkg));
-    // Its window open already, whichever way the phone was reached: brought
-    // forward where this computer lets one app raise another's window. Linux
-    // does not (embed::activate), and the person is told where it is instead
-    // of nothing happening.
-    if let Some(session) = app_session(app, &way.phone, pkg) {
-        return crate::scrcpy::focus_session(app.clone(), session.session_key).map_err(|_| {
-            format!("{label} is open already, in a window of its own. Switch to it from your dock, or with Alt+Tab")
-        });
-    }
-    let mut options: crate::scrcpy::MirrorOptions = serde_json::from_value(serde_json::json!({
-        "serial": way.serial,
-        "appPackage": pkg,
-        "newDisplay": "412x915/160",
-        "vdNoDecorations": true,
-        "windowTitle": label,
-        "audio": false,
-        "keepActive": true,
-    }))
-    .map_err(|e| e.to_string())?;
-    // A desktop entry for the window, which a dock shows it as, by name and
-    // icon, and pins: the window's app id is the entry's (apps/pin.rs).
-    if let Some(p) = pin::Pin::new(&way.phone, pkg) {
-        let entry = pin::entry(app, &p, &label);
-        options.app_id = Some(entry.app_id);
-        options.icon_dir = entry.icon_dir;
-    }
-    crate::scrcpy::start_mirror(app.clone(), options).map(|_| ())
-}
-
-#[cfg(any(windows, target_os = "macos"))]
 fn open_windows() -> Vec<OpenWindow> {
     let phones: HashMap<u64, String> = kept().lock().unwrap().iter().map(|(id, k)| (*id, k.phone.clone())).collect();
     windows()
@@ -1966,11 +1821,6 @@ fn open_windows() -> Vec<OpenWindow> {
         .collect()
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
-fn open_windows() -> Vec<OpenWindow> {
-    Vec::new()
-}
-
 fn emit_windows(app: &tauri::AppHandle) {
     let _ = app.emit("apps:windows", open_windows());
 }
@@ -1984,17 +1834,12 @@ pub fn apps_windows() -> Vec<OpenWindow> {
 /// Close a phone's app windows (every phone's, without one), each app back on its phone.
 #[tauri::command]
 pub fn apps_close(serial: Option<String>) {
-    #[cfg(any(windows, target_os = "macos"))]
-    {
-        let all: Vec<Arc<native::Window>> = windows().lock().unwrap().values().cloned().collect();
-        for w in all {
-            if serial.as_deref().map_or(true, |s| s == w.serial()) {
-                w.close();
-            }
+    let all: Vec<Arc<native::Window>> = windows().lock().unwrap().values().cloned().collect();
+    for w in all {
+        if serial.as_deref().map_or(true, |s| s == w.serial()) {
+            w.close();
         }
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = serial;
 }
 
 /// A line about a paste, or a drop on the main window, while it goes, as a window's strip says it of a drop:
@@ -2077,21 +1922,6 @@ pub fn open_from_args(app: &tauri::AppHandle, argv: &[String]) -> bool {
 }
 
 /// URLs this app was asked to open (macOS): a phone app kept in the Dock,
-/// clicked there while this app runs — or as it starts, beside the command
-/// line that asks for the same app, which is then opened once. A URL only
-/// says which of those apps: each opens from the phone it was kept for, and
-/// one naming another phone is no Dock app's.
-#[cfg(target_os = "macos")]
-pub fn open_from_urls<'a>(app: &tauri::AppHandle, urls: impl IntoIterator<Item = &'a str>) {
-    for url in urls {
-        let asked = pin::Pin::from_url(url);
-        match asked.as_ref().and_then(|a| pin::kept(app, &a.pkg).filter(|kept| kept == a)) {
-            Some(want) => pin::open(app, want, Instant::now(), "the Dock click"),
-            None => log::warn!("pin: {url} is not a phone app kept in the Dock, from the phone it was kept for; not opened"),
-        }
-    }
-}
-
 /// The pinned apps on their way to a window (apps/pin.rs): the page's
 /// spinner, and the app it names while the phone is not here.
 #[tauri::command]
@@ -2204,33 +2034,28 @@ fn open_linux(app: &tauri::AppHandle, serial: &str, id: &str) -> Result<(), Stri
 /// What a Linux app's windows did, from the phone: a window to open here, a
 /// title, one gone.
 pub(crate) fn linux_event(app: &tauri::AppHandle, serial: &str, v: &serde_json::Value) {
-    #[cfg(any(windows, target_os = "macos"))]
-    {
-        let xid = v["xid"].as_i64().unwrap_or(0) as i32;
-        let title = v["title"].as_str().unwrap_or("").to_string();
-        let socket = host::running(serial).map(|s| s.socket.clone()).unwrap_or_default();
-        let mine = |w: &&Arc<native::Window>| w.linux == Some(xid) && w.route().socket == socket;
-        match v["kind"].as_str() {
-            Some("open") if xid != 0 => {
-                let (app, serial, v) = (app.clone(), serial.to_string(), v.clone());
-                let mapped = Instant::now();
-                std::thread::spawn(move || open_linux_window(&app, &serial, xid, &title, &v, mapped));
-            }
-            Some("title") => {
-                if let Some(w) = windows().lock().unwrap().values().find(mine) {
-                    w.set_title(&title);
-                }
-            }
-            Some("closed") => {
-                if let Some(w) = windows().lock().unwrap().values().find(mine) {
-                    w.gone();
-                }
-            }
-            _ => {}
+    let xid = v["xid"].as_i64().unwrap_or(0) as i32;
+    let title = v["title"].as_str().unwrap_or("").to_string();
+    let socket = host::running(serial).map(|s| s.socket.clone()).unwrap_or_default();
+    let mine = |w: &&Arc<native::Window>| w.linux == Some(xid) && w.route().socket == socket;
+    match v["kind"].as_str() {
+        Some("open") if xid != 0 => {
+            let (app, serial, v) = (app.clone(), serial.to_string(), v.clone());
+            let mapped = Instant::now();
+            std::thread::spawn(move || open_linux_window(&app, &serial, xid, &title, &v, mapped));
         }
+        Some("title") => {
+            if let Some(w) = windows().lock().unwrap().values().find(mine) {
+                w.set_title(&title);
+            }
+        }
+        Some("closed") => {
+            if let Some(w) = windows().lock().unwrap().values().find(mine) {
+                w.gone();
+            }
+        }
+        _ => {}
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = (app, serial, v);
 }
 
 #[cfg(any(windows, target_os = "macos"))]

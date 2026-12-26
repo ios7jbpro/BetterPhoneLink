@@ -32,7 +32,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
 const LAUNCHER = path.join(ROOT, 'openandroiddex-launcher/app/src/main/java/com/ccrstech/openandroiddex/launcher');
-const ASSETS = path.join(ROOT, 'openandroiddex-launcher/app/src/main/assets/linux/browser');
+const ASSETS = path.join(ROOT, 'openandroiddex-launcher/linuxapp/src/main/assets/linux/browser');
 const args = process.argv.slice(2);
 const argOf = (name, d) => {
   const i = args.indexOf(name);

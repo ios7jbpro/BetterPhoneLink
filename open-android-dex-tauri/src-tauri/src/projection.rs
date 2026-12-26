@@ -27,7 +27,6 @@
 //! visited. The steps themselves live in the UI.
 
 use serde::Serialize;
-#[cfg(windows)]
 use std::process::{Command, Stdio};
 
 /// Whether this PC's Wi-Fi stack can do Miracast at all.
@@ -48,29 +47,8 @@ pub struct ProjectionSupport {
     pub detail: String,
 }
 
-/// What every command here answers on a host that has no Miracast receiver.
-///
-/// `Some(false)` rather than `None`: this is a definite no, not a reading that
-/// failed. `None` is reserved for a Windows box whose localised `netsh` output
-/// could not be parsed, where talking the user out of the route would be wrong.
-/// Named per host rather than "not Windows": this string is shown to someone
-/// reading it on the machine it describes, and a Linux user told what macOS
-/// cannot do learns nothing except that the app is not sure what it is
-/// running on. The frontend hides the tab outright on both (`IS_WINDOWS` in
-/// host.ts), so this is the answer for a caller that arrives anyway.
-#[cfg(target_os = "macos")]
-const NO_MIRACAST: &str =
-    "Miracast is a Windows feature. macOS has no wireless-display receiver a phone can \
-     cast DeX to — use the USB cable or Wi-Fi debugging instead.";
-
-#[cfg(not(any(windows, target_os = "macos")))]
-const NO_MIRACAST: &str =
-    "Miracast is a Windows feature. Linux has no wireless-display receiver a phone can \
-     cast DeX to — use the USB cable or Wi-Fi debugging instead.";
-
 /// `netsh wlan show driver`, which reports Miracast support on the line
 /// "Wireless Display Supported: Yes (Graphics Driver: Yes, Wi-Fi Driver: Yes)".
-#[cfg(windows)]
 #[tauri::command(async)]
 pub fn projection_support() -> Result<ProjectionSupport, String> {
     let mut cmd = Command::new("netsh");
@@ -114,15 +92,6 @@ pub fn projection_support() -> Result<ProjectionSupport, String> {
     Ok(ProjectionSupport { miracast, detail })
 }
 
-#[cfg(not(windows))]
-#[tauri::command(async)]
-pub fn projection_support() -> Result<ProjectionSupport, String> {
-    Ok(ProjectionSupport {
-        miracast: Some(false),
-        detail: NO_MIRACAST.to_string(),
-    })
-}
-
 /// The Features-on-Demand package behind "Project to this PC".
 ///
 /// Four tildes, and the version suffix matters — DISM matches the whole string.
@@ -151,7 +120,6 @@ pub fn projection_install_command() -> String {
 /// waited on: the install takes minutes, and DISM's own console window is
 /// better progress than anything this app could show. A restart is needed
 /// afterwards before the receiver appears.
-#[cfg(windows)]
 #[tauri::command(async)]
 pub fn projection_install_receiver() -> Result<(), String> {
     log::info!("projection: requesting elevation to add {RECEIVER_CAPABILITY}");
@@ -186,18 +154,11 @@ pub fn projection_install_receiver() -> Result<(), String> {
     })
 }
 
-#[cfg(not(windows))]
-#[tauri::command(async)]
-pub fn projection_install_receiver() -> Result<(), String> {
-    Err(NO_MIRACAST.to_string())
-}
-
 /// Open one of the two Settings pages this needs.
 ///
 /// Restricted to a known list rather than taking a URI: this is called from
 /// the webview, and handing arbitrary strings to the shell's protocol handler
 /// from there is not a thing worth being able to do.
-#[cfg(windows)]
 #[tauri::command(async)]
 pub fn projection_open_settings(page: String) -> Result<(), String> {
     let uri = match page.as_str() {
@@ -207,19 +168,6 @@ pub fn projection_open_settings(page: String) -> Result<(), String> {
     };
     log::info!("projection: opening {uri}");
     tauri_plugin_opener::open_url(uri, None::<&str>).map_err(|e| e.to_string())
-}
-
-/// The `ms-settings:` scheme has no counterpart outside Windows, and the two
-/// pages it opens describe features that do not exist here. Still validates the
-/// page name, so a caller that reaches this by mistake gets the same "unknown
-/// page" answer it would get on Windows rather than a confusing one.
-#[cfg(not(windows))]
-#[tauri::command(async)]
-pub fn projection_open_settings(page: String) -> Result<(), String> {
-    match page.as_str() {
-        "project" | "features" => Err(NO_MIRACAST.to_string()),
-        other => Err(format!("unknown settings page: {other}")),
-    }
 }
 
 #[cfg(test)]

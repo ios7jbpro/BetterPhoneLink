@@ -15,8 +15,6 @@ import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,29 +46,6 @@ final class DeskTestKit {
         AppOpsManager ops = app.getSystemService(AppOpsManager.class);
         shadowOf(ops).setMode("android:manage_external_storage",
                 android.os.Process.myUid(), app.getPackageName(), AppOpsManager.MODE_ALLOWED);
-    }
-
-    /** A Linux container that finished setting up, so the Linux window opens on its desktop. */
-    static void readyContainer(Context ctx) throws Exception {
-        write(new File(ctx.getFilesDir(), "linux-apps"), "firefox code git nodejs");
-        write(new File(Linux.root(ctx), "apps.done"), "firefox code git nodejs");
-        write(new File(Linux.root(ctx), "state.env"), "VERSION=" + Linux.PAYLOAD_VERSION
-                + "\nFEATURES=" + Linux.FEATURE_LEVEL + "\nPHASE=ready\nPCT=100\n");
-        File rootfs = new File(Linux.root(ctx), "rootfs");
-        for (String p : new String[]{"usr/bin/firefox", "opt/vscode/bin/code", "usr/bin/git", "usr/bin/node"}) {
-            write(new File(rootfs, p), "");
-        }
-        write(new File(Linux.root(ctx), ".stamp-vscode"), String.valueOf(Linux.FEATURE_LEVEL));
-        File lib = new File(ctx.getFilesDir().getParentFile(), "lib");
-        write(new File(lib, "libdexremote.so"), "");
-        ctx.getApplicationInfo().nativeLibraryDir = lib.getAbsolutePath();
-    }
-
-    static void write(File f, String s) throws Exception {
-        f.getParentFile().mkdirs();
-        try (FileOutputStream o = new FileOutputStream(f)) {
-            o.write(s.getBytes(StandardCharsets.UTF_8));
-        }
     }
 
     /**

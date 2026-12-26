@@ -119,20 +119,20 @@ fn state() -> MutexGuard<'static, State> {
 static APP: OnceLock<AppHandle> = OnceLock::new();
 static CLOSING: AtomicBool = AtomicBool::new(false);
 
-/// This computer's own name, as the phone's card says it ("Sending to IK's MacBook Pro…").
+/// This computer's own name, as the phone's card says it.
 pub(crate) fn computer_name() -> String {
     static NAME: OnceLock<String> = OnceLock::new();
-    NAME.get_or_init(dexremote::computer::computer_name).clone()
+    NAME.get_or_init(|| {
+        std::env::var("COMPUTERNAME")
+            .ok()
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| "This PC".to_string())
+    })
+    .clone()
 }
 
 pub(crate) fn os() -> &'static str {
-    if cfg!(windows) {
-        "windows"
-    } else if cfg!(target_os = "macos") {
-        "macos"
-    } else {
-        "linux"
-    }
+    "windows"
 }
 
 /// The keeper: debug builds may point arrivals elsewhere for the tests.

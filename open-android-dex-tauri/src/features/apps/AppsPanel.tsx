@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { error as logError, info as logInfo } from "@tauri-apps/plugin-log";
-import { IS_WINDOWS, THIS_COMPUTER } from "../../lib/host";
+import { THIS_COMPUTER } from "../../lib/host";
 import type { DeviceInfo } from "../../lib/types";
 import { Icon } from "../../ui/Icon";
 import { deviceName } from "../desktop/model";
@@ -19,6 +19,24 @@ import { deviceName } from "../desktop/model";
 
 /** Where this computer keeps the choice to show the Apps tab on connect. */
 const ON_CONNECT_KEY = "openandroiddex.onConnect";
+
+/** Package name of the standalone Linux app downloaded on demand from GitHub Releases. */
+const LINUX_APP_PKG = "com.ccrstech.linuxondroid";
+
+interface LinuxInstallProgress {
+  serial: string;
+  stage: "checking" | "downloading" | "installing" | "done";
+  tag?: string | null;
+  downloaded: number;
+  total: number;
+}
+
+interface LinuxInstallResult {
+  tag: string;
+  pkg: string;
+  cached: boolean;
+  size: number;
+}
 
 /**
  * Whether a phone that connects opens the Apps tab. Off unless its owner
@@ -99,6 +117,8 @@ export function AppsPanel({
   const [opening, setOpening] = useState<string | null>(null);
   const [openingPhoneDisplay, setOpeningPhoneDisplay] = useState(false);
   const [openingVirtualDesktop, setOpeningVirtualDesktop] = useState(false);
+  const [installingLinux, setInstallingLinux] = useState(false);
+  const [linuxProgress, setLinuxProgress] = useState<LinuxInstallProgress | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const attempt = useRef(0);
   const [appsFirst, setAppsFirst] = useState(opensAppsOnConnect);
@@ -226,6 +246,65 @@ export function AppsPanel({
 
   const showPhoneDisplay = "phone display".includes(query.trim().toLowerCase());
   const showVirtualDesktop = "virtual desktop".includes(query.trim().toLowerCase());
+  const linuxInstalled = useMemo(
+    () => load.kind === "ready" && load.apps.some((a) => a.pkg === LINUX_APP_PKG),
+    [load],
+  );
+  const queryLower = query.trim().toLowerCase();
+  const showLinuxInstall =
+    load.kind === "ready" &&
+    !linuxInstalled &&
+    (queryLower === "" || "linux".includes(queryLower) || "ubuntu".includes(queryLower));
+
+  useEffect(() => {
+    if (!serial) return;
+    const un = listen<LinuxInstallProgress>("linux-app:progress", ({ payload }) => {
+      if (payload.serial !== serial) return;
+      if (payload.stage === "done") {
+        setLinuxProgress(null);
+        refresh();
+      } else {
+        setLinuxProgress(payload);
+      }
+    });
+    return () => {
+      un.then((f) => f());
+    };
+  }, [serial, refresh]);
+
+  const installLinux = () => {
+    if (!serial || installingLinux) return;
+    setInstallingLinux(true);
+    setLinuxProgress({ serial, stage: "checking", downloaded: 0, total: 0 });
+    invoke<LinuxInstallResult>("linux_app_install", { serial })
+      .then((res) => {
+        say(
+          `Linux ${res.tag} installed on your phone`,
+          "ok",
+          res.cached ? "Installed from local cache." : undefined,
+        );
+        refresh();
+      })
+      .catch((e) => {
+        logError(`apps: installing Linux on ${serial}: ${String(e)}`);
+        say("Linux couldn't install", "bad", String(e));
+      })
+      .finally(() => {
+        setInstallingLinux(false);
+        setLinuxProgress(null);
+      });
+  };
+
+  const linuxTileLabel = !installingLinux
+    ? "Linux"
+    : linuxProgress?.stage === "downloading"
+      ? linuxProgress.total > 0
+        ? `${Math.min(100, Math.round((linuxProgress.downloaded / linuxProgress.total) * 100))}%`
+        : "Downloading…"
+      : linuxProgress?.stage === "installing"
+        ? "Installing…"
+        : "Checking…";
+
   const openPhoneDisplay = () => {
     if (!serial || openingPhoneDisplay) return;
     setOpeningPhoneDisplay(true);
@@ -297,9 +376,7 @@ export function AppsPanel({
         <div className="min-w-0 flex-1">
           <h1 className="heading text-[17px]">Apps on {deviceName(device)}</h1>
           <p className="caption mt-0.5">
-            Each app opens in a window of its own. {IS_WINDOWS
-              ? "Closing an Android app's window closes it on your phone too."
-              : "Close it and the app is back on your phone."}
+            Each app opens in a window of its own. Closing an Android app's window closes it on your phone too.
           </p>
         </div>
         <label className="relative">
@@ -315,6 +392,7 @@ export function AppsPanel({
               if (e.key === "Enter") {
                 if (showPhoneDisplay) openPhoneDisplay();
                 else if (showVirtualDesktop) openVirtualDesktop();
+                else if (showLinuxInstall) installLinux();
                 else if (shown.length > 0) launch(shown[0]);
               }
             }}
@@ -323,7 +401,7 @@ export function AppsPanel({
         </label>
       </div>
 
-      {(showPhoneDisplay || showVirtualDesktop || shown.length > 0) && (
+      {(showPhoneDisplay || showVirtualDesktop || showLinuxInstall || shown.length > 0) && (
         <div className="apps-grid" role="list">
           {showPhoneDisplay && (
             <button
@@ -360,6 +438,24 @@ export function AppsPanel({
                 {openingVirtualDesktop && <span className="spinner app-icon-spinner" aria-hidden="true" />}
               </span>
               <span className="app-label">Virtual desktop</span>
+              <span className="app-dot" aria-hidden="true" />
+            </button>
+          )}
+          {showLinuxInstall && (
+            <button
+              role="listitem"
+              className="app-tile"
+              onClick={installLinux}
+              disabled={installingLinux}
+              title="Install Linux on your phone (downloads latest release from GitHub)"
+            >
+              <span className="app-icon">
+                <span className="app-icon-blank grid place-items-center text-[var(--accent)]">
+                  <Icon name="terminal" size={28} />
+                </span>
+                {installingLinux && <span className="spinner app-icon-spinner" aria-hidden="true" />}
+              </span>
+              <span className="app-label">{linuxTileLabel}</span>
               <span className="app-dot" aria-hidden="true" />
             </button>
           )}
@@ -405,7 +501,7 @@ export function AppsPanel({
         <Centered icon="alert" title="Your phone's apps didn't load" action={{ label: "Try again", onClick: refresh }}>
           {load.message}
         </Centered>
-      ) : !showPhoneDisplay && !showVirtualDesktop && shown.length === 0 ? (
+      ) : !showPhoneDisplay && !showVirtualDesktop && !showLinuxInstall && shown.length === 0 ? (
         <Centered icon="search" title={`Nothing called “${query.trim()}”`}>
           Try another name.
         </Centered>
@@ -439,12 +535,10 @@ export function AppsPanel({
         />
         <span>
           <span className="heading block text-[12.5px]">
-            {IS_WINDOWS ? "Show the Apps tab when my phone connects" : "Open my apps here when my phone connects"}
+            Show the Apps tab when my phone connects
           </span>
           <span className="caption block">
-            {IS_WINDOWS
-              ? "Each app opens when you choose it from the list."
-              : "Instead of the desktop. You can still open the desktop from the Desktop tab."}
+            Each app opens when you choose it from the list.
           </span>
         </span>
       </label>

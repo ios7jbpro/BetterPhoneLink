@@ -36,9 +36,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::scrcpy::MirrorState;
 
-#[cfg_attr(windows, path = "windows.rs")]
-#[cfg_attr(target_os = "macos", path = "macos.rs")]
-#[cfg_attr(not(any(windows, target_os = "macos")), path = "unsupported.rs")]
+#[path = "windows.rs"]
 mod backend;
 
 /// A session's process id and the native window handle previously stored for

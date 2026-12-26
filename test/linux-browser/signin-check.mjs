@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..', '..');
 const LAUNCHER = path.join(ROOT, 'openandroiddex-launcher/app/src/main/java/com/ccrstech/openandroiddex/launcher');
-const ASSETS = path.join(ROOT, 'openandroiddex-launcher/app/src/main/assets/linux/browser');
+const ASSETS = path.join(ROOT, 'openandroiddex-launcher/linuxapp/src/main/assets/linux/browser');
 const JDK = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, 'bin') : '';
 const JAVAC = JDK ? path.join(JDK, 'javac') : 'javac';
 const JAVA = JDK ? path.join(JDK, 'java') : 'java';

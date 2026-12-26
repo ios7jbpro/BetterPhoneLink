@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { error as logError } from "@tauri-apps/plugin-log";
-import { IS_LINUX, THIS_COMPUTER } from "../../lib/host";
+import { THIS_COMPUTER } from "../../lib/host";
 import type { DeviceInfo } from "../../lib/types";
 import { Icon } from "../../ui/Icon";
 import { deviceName } from "../desktop/model";
@@ -285,12 +285,10 @@ export function PhotosPanel({ device, say }: { device?: DeviceInfo; say: Say }) 
             {busy === "save" && <span className="spinner" aria-hidden="true" />}
             Save to Downloads
           </button>
-          {!IS_LINUX && (
-            <button type="button" className="btn btn-quiet btn-sm" disabled={busy !== null} onClick={() => photoAct(chosen, "copy")}>
-              {busy === "copy" && <span className="spinner" aria-hidden="true" />}
-              Copy
-            </button>
-          )}
+          <button type="button" className="btn btn-quiet btn-sm" disabled={busy !== null} onClick={() => photoAct(chosen, "copy")}>
+            {busy === "copy" && <span className="spinner" aria-hidden="true" />}
+            Copy
+          </button>
           {chosen.here && (
             <button type="button" className="btn btn-quiet btn-sm" disabled={busy !== null} onClick={() => photoAct(chosen, "show")}>
               {send?.showInFolder ?? "Show in folder"}

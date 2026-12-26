@@ -367,6 +367,12 @@ final class Docker {
         return "arm64-v8a".equals(abi) || "x86_64".equals(abi);
     }
 
+    /** True when this build ships QEMU for this device's ABI. */
+    static boolean available(Context ctx) {
+        return abiSupported() && ctx.getApplicationInfo().nativeLibraryDir != null
+                && qemuBin(ctx).exists();
+    }
+
     /**
      * True on the ABI where the guest is emulated rather than merely
      * virtualised-in-software at the same architecture.

@@ -75,11 +75,11 @@ import java.util.concurrent.TimeUnit;
 public class DesktopRaiseTest {
 
     private static final String PKG = "com.ccrstech.openandroiddex.launcher";
-    private static final String WEB = PKG + ".WebActivity";
+    private static final String SETTINGS = PKG + ".SettingsActivity";
     private static final String OTHER_PKG = "com.example.notes";
     private static final int DISPLAY = 2;
     private static final int OTHER_TASK = 41;
-    private static final int WEB_TASK = 37;
+    private static final int SETTINGS_TASK = 37;
     private static final int DESK_TASK = 12;
 
     /** The window daemon's protocol on its real port, over a desktop it keeps; every command is recorded. */
@@ -283,10 +283,10 @@ public class DesktopRaiseTest {
         return ReflectionHelpers.getStaticField(OwnWindows.class, "open");
     }
 
-    /** Topmost first: a notes app, the Web viewer (shown or hidden), the desktop itself. */
-    private void desktop(boolean webShown) {
+    /** Topmost first: a notes app, Settings (shown or hidden), the desktop itself. */
+    private void desktop(boolean settingsShown) {
         daemon.add(new FakeDaemon.Task(OTHER_TASK, 5, true, OTHER_PKG, OTHER_PKG + ".MainActivity"));
-        daemon.add(new FakeDaemon.Task(WEB_TASK, 5, webShown, PKG, WEB));
+        daemon.add(new FakeDaemon.Task(SETTINGS_TASK, 5, settingsShown, PKG, SETTINGS));
         daemon.add(new FakeDaemon.Task(DESK_TASK, 1, true, PKG, PKG + ".LauncherActivity"));
     }
 
@@ -294,17 +294,17 @@ public class DesktopRaiseTest {
     private void minimisedByTheService() throws Exception {
         Class<?> min = Class.forName(CaptionService.class.getName() + "$Min");
         Object m = ReflectionHelpers.callConstructor(min,
-                ClassParameter.from(String.class, PKG), ClassParameter.from(String.class, WEB),
+                ClassParameter.from(String.class, PKG), ClassParameter.from(String.class, SETTINGS),
                 ClassParameter.from(long.class, 0L));
         Map<Integer, Object> minimised = ReflectionHelpers.getField(service, "minimised");
-        minimised.put(WEB_TASK, m);
+        minimised.put(SETTINGS_TASK, m);
     }
 
-    /** The Web viewer's row in the Task Manager. */
-    private View webRow(ActivityController<TaskManagerActivity> tm) throws Exception {
+    /** Settings' row in the Task Manager. */
+    private View settingsRow(ActivityController<TaskManagerActivity> tm) throws Exception {
         DeskTestKit.settle(600);
         String desk = tm.get().getString(R.string.tm_this_desktop);
-        String label = app.getString(R.string.wb_label);
+        String label = app.getString(R.string.settings_label);
         List<String> names = new ArrayList<>();
         for (View v : DeskTestKit.all(tm.get().getWindow().getDecorView())) {
             if (!(v instanceof TextView) || !desk.contentEquals(((TextView) v).getText())) continue;
@@ -312,7 +312,7 @@ public class DesktopRaiseTest {
             names.add(name.getText().toString());
             if (label.contentEquals(name.getText())) return (View) name.getParent().getParent();
         }
-        throw new AssertionError("no Web viewer row in the Task Manager: " + names);
+        throw new AssertionError("no Settings row in the Task Manager: " + names);
     }
 
     private static void click(View row) {
@@ -342,18 +342,18 @@ public class DesktopRaiseTest {
         }
     }
 
-    /** Opens the Web viewer and the Task Manager, clicks the Web viewer's row, then {@code check}s. */
-    private void clickWebRow(ThrowingRunnable check) throws Exception {
-        ActivityController<WebActivity> web = Robolectric.buildActivity(WebActivity.class).setup();
+    /** Opens Settings and the Task Manager, clicks Settings' row, then {@code check}s. */
+    private void clickSettingsRow(ThrowingRunnable check) throws Exception {
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
         ActivityController<TaskManagerActivity> tm = Robolectric.buildActivity(TaskManagerActivity.class).setup();
         try {
-            View row = webRow(tm);
+            View row = settingsRow(tm);
             drainStarts();
             click(row);
             check.run();
         } finally {
             tm.pause().stop().destroy();
-            web.pause().stop().destroy();
+            settings.pause().stop().destroy();
         }
     }
 
@@ -364,13 +364,13 @@ public class DesktopRaiseTest {
     // ── a window behind others ──────────────────────────────────────────────
 
     @Test
-    public void taskManagerRow_bringsTheWebViewerForward_whenItIsBehindAnotherWindow() throws Exception {
+    public void taskManagerRow_bringsSettingsForward_whenItIsBehindAnotherWindow() throws Exception {
         desktop(true);
-        clickWebRow(() -> {
-            assertEquals("the Web viewer comes to the front: " + daemon.asked,
-                    "FRONT " + DISPLAY + " " + WEB_TASK, daemon.await("FRONT ", 3));
+        clickSettingsRow(() -> {
+            assertEquals("Settings comes to the front: " + daemon.asked,
+                    "FRONT " + DISPLAY + " " + SETTINGS_TASK, daemon.await("FRONT ", 3));
             meanwhile(300);
-            assertEquals("it is in front", WEB_TASK, daemon.topShown());
+            assertEquals("it is in front", SETTINGS_TASK, daemon.topShown());
             assertEquals("nothing is shown that was not hidden: " + daemon.asked, 0, daemon.count("SHOW "));
             assertNull("nothing is started", started());
         });
@@ -378,15 +378,15 @@ public class DesktopRaiseTest {
 
     /** Android 10 cannot reorder, Android 12 will not across a fullscreen app: FRONT says ERR. */
     @Test
-    public void whereTheDaemonWillNotRaiseIt_theWebViewerIsStartedAgain() throws Exception {
+    public void whereTheDaemonWillNotRaiseIt_settingsIsStartedAgain() throws Exception {
         desktop(true);
         daemon.frontReply = "ERR not raised";
-        clickWebRow(() -> {
-            assertNotNull("the raise was tried first", daemon.await("FRONT " + DISPLAY + " " + WEB_TASK, 3));
+        clickSettingsRow(() -> {
+            assertNotNull("the raise was tried first", daemon.await("FRONT " + DISPLAY + " " + SETTINGS_TASK, 3));
             Intent started = null;
             for (int i = 0; i < 6 && started == null; i++) started = started();
-            assertNotNull("the Web viewer is started again, which brings its task forward", started);
-            assertEquals(WEB, started.getComponent().getClassName());
+            assertNotNull("Settings is started again, which brings its task forward", started);
+            assertEquals(SETTINGS, started.getComponent().getClassName());
             assertTrue("in its own task", (started.getFlags() & Intent.FLAG_ACTIVITY_NEW_TASK) != 0);
         });
     }
@@ -394,13 +394,13 @@ public class DesktopRaiseTest {
     // ── a hidden window ─────────────────────────────────────────────────────
 
     @Test
-    public void taskManagerRow_stillRestoresTheWebViewer_whenItIsMinimised() throws Exception {
+    public void taskManagerRow_stillRestoresSettings_whenItIsMinimised() throws Exception {
         desktop(false);
         minimisedByTheService();
-        clickWebRow(() -> {
-            assertEquals("SHOW " + DISPLAY + " " + WEB_TASK, daemon.await("SHOW ", 3));
+        clickSettingsRow(() -> {
+            assertEquals("SHOW " + DISPLAY + " " + SETTINGS_TASK, daemon.await("SHOW ", 3));
             meanwhile(2800);                                  // past every look the service takes
-            assertEquals("shown, in front", WEB_TASK, daemon.topShown());
+            assertEquals("shown, in front", SETTINGS_TASK, daemon.topShown());
             assertEquals("one SHOW was enough: " + daemon.asked, 1, daemon.count("SHOW "));
             assertEquals("no raise on top of the restore: " + daemon.asked, 0, daemon.count("FRONT "));
             assertNull("nothing is started", started());
@@ -409,12 +409,12 @@ public class DesktopRaiseTest {
 
     /** Hidden by an earlier run of the service: this one has no record of hiding it. */
     @Test
-    public void taskManagerRow_unhidesTheWebViewer_whenTheServiceForgotItHidIt() throws Exception {
+    public void taskManagerRow_unhidesSettings_whenTheServiceForgotItHidIt() throws Exception {
         desktop(false);
-        clickWebRow(() -> {
-            assertEquals("SHOW " + DISPLAY + " " + WEB_TASK, daemon.await("SHOW ", 3));
+        clickSettingsRow(() -> {
+            assertEquals("SHOW " + DISPLAY + " " + SETTINGS_TASK, daemon.await("SHOW ", 3));
             meanwhile(2800);
-            assertEquals("shown, in front", WEB_TASK, daemon.topShown());
+            assertEquals("shown, in front", SETTINGS_TASK, daemon.topShown());
             assertEquals("one SHOW was enough: " + daemon.asked, 1, daemon.count("SHOW "));
         });
     }
@@ -426,12 +426,12 @@ public class DesktopRaiseTest {
         minimisedByTheService();
         daemon.showsWorkFrom = Integer.MAX_VALUE;            // never carried out
         daemon.failedShowReply = "OK";                       // and never said so
-        clickWebRow(() -> {
+        clickSettingsRow(() -> {
             assertNotNull(daemon.await("SHOW ", 3));
             assertTrue("asked again: " + daemon.asked, awaitCount("SHOW ", 2, 1500));
             meanwhile(2800);
             assertEquals("twice, and no more: " + daemon.asked, 2, daemon.count("SHOW "));
-            assertFalse("still hidden", daemon.task(WEB_TASK).visible);
+            assertFalse("still hidden", daemon.task(SETTINGS_TASK).visible);
             assertEquals("no raise of a hidden window: " + daemon.asked, 0, daemon.count("FRONT "));
             assertNull("no start: it would not clear the hidden flag", started());
         });
@@ -439,16 +439,16 @@ public class DesktopRaiseTest {
 
     /** A refusal (a daemon restarting, say) and then a SHOW that takes: the window comes back. */
     @Test
-    public void aShowTheDaemonRefuses_thenCarriesOut_bringsTheWebViewerBack() throws Exception {
+    public void aShowTheDaemonRefuses_thenCarriesOut_bringsSettingsBack() throws Exception {
         desktop(false);
         minimisedByTheService();
         daemon.showsWorkFrom = 1;
         daemon.failedShowReply = "ERR busy";
-        clickWebRow(() -> {
+        clickSettingsRow(() -> {
             assertNotNull(daemon.await("SHOW ", 3));
             meanwhile(2800);
             assertEquals("asked twice: " + daemon.asked, 2, daemon.count("SHOW "));
-            assertEquals("shown, in front", WEB_TASK, daemon.topShown());
+            assertEquals("shown, in front", SETTINGS_TASK, daemon.topShown());
             assertNull("nothing is started", started());
         });
     }
@@ -459,11 +459,11 @@ public class DesktopRaiseTest {
         desktop(false);
         minimisedByTheService();
         daemon.showRaises = false;
-        clickWebRow(() -> {
+        clickSettingsRow(() -> {
             assertNotNull(daemon.await("SHOW ", 3));
-            assertEquals("then raised: " + daemon.asked, "FRONT " + DISPLAY + " " + WEB_TASK,
+            assertEquals("then raised: " + daemon.asked, "FRONT " + DISPLAY + " " + SETTINGS_TASK,
                     awaitAfter("FRONT ", 2800));
-            assertEquals("in front", WEB_TASK, daemon.topShown());
+            assertEquals("in front", SETTINGS_TASK, daemon.topShown());
             assertNull("nothing is started", started());
         });
     }
@@ -474,13 +474,13 @@ public class DesktopRaiseTest {
         minimisedByTheService();
         daemon.showRaises = false;
         daemon.frontReply = "ERR not raised";
-        clickWebRow(() -> {
+        clickSettingsRow(() -> {
             assertNotNull(daemon.await("SHOW ", 3));
             assertNotNull("raise tried: " + daemon.asked, awaitAfter("FRONT ", 2800));
             Intent started = null;
             for (int i = 0; i < 6 && started == null; i++) started = started();
             assertNotNull("started again, which brings a shown task forward", started);
-            assertEquals(WEB, started.getComponent().getClassName());
+            assertEquals(SETTINGS, started.getComponent().getClassName());
         });
     }
 
@@ -489,8 +489,8 @@ public class DesktopRaiseTest {
     public void aTaskGoneWhenAskedFor_isLeftAlone() throws Exception {
         desktop(false);
         minimisedByTheService();
-        daemon.goneOnShow = WEB_TASK;
-        clickWebRow(() -> {
+        daemon.goneOnShow = SETTINGS_TASK;
+        clickSettingsRow(() -> {
             assertNotNull(daemon.await("SHOW ", 3));
             meanwhile(2800);
             assertEquals("asked once: " + daemon.asked, 1, daemon.count("SHOW "));
@@ -536,7 +536,7 @@ public class DesktopRaiseTest {
     /** A taskbar pin that outlived its minimise: the app's window comes forward all the same. */
     @Test
     public void aStalePinForAnotherApp_bringsItsWindowForward() throws Exception {
-        daemon.add(new FakeDaemon.Task(WEB_TASK, 5, true, PKG, WEB));
+        daemon.add(new FakeDaemon.Task(SETTINGS_TASK, 5, true, PKG, SETTINGS));
         daemon.add(new FakeDaemon.Task(OTHER_TASK, 5, true, OTHER_PKG, OTHER_PKG + ".MainActivity"));
         daemon.add(new FakeDaemon.Task(DESK_TASK, 1, true, PKG, PKG + ".LauncherActivity"));
         app.sendBroadcast(new Intent(LauncherActivity.ACTION_RESTORE).setPackage(PKG).putExtra("pkg", OTHER_PKG));

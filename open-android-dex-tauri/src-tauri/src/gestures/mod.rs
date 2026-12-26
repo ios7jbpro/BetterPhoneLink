@@ -41,9 +41,7 @@ use crate::scrcpy::Shared;
 use crate::shell::ShellSession;
 use crate::wm::WmClient;
 
-#[cfg_attr(windows, path = "windows.rs")]
-#[cfg_attr(target_os = "macos", path = "macos.rs")]
-#[cfg_attr(not(any(windows, target_os = "macos")), path = "unsupported.rs")]
+#[path = "windows.rs"]
 mod backend;
 
 /// One recognised touchpad gesture.
@@ -488,27 +486,6 @@ impl Dispatcher {
         gesture
             .bit()
             .is_some_and(|bit| self.claimed.load(Ordering::Relaxed) & bit != 0)
-    }
-
-    /// Is *anything* mapped for this many fingers?
-    ///
-    /// Asked on the frame a finger lands, before any gesture exists, because
-    /// macOS has to decide whether to swallow from the very first event: its
-    /// own recogniser has its own threshold, and waiting until ours is crossed
-    /// hands the Dock the opening half of every swipe.
-    ///
-    /// macOS-only by nature, not by oversight: raw input on Windows only tees,
-    /// so there is nothing there to take an event away from.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    fn claims_any(&self, fingers: usize) -> bool {
-        let Ok(fingers) = u8::try_from(fingers) else {
-            return false;
-        };
-        let mask = [Kind::Up, Kind::Down, Kind::Left, Kind::Right, Kind::Tap]
-            .into_iter()
-            .filter_map(|kind| Gesture { fingers, kind }.bit())
-            .fold(0, |a, b| a | b);
-        mask != 0 && self.claimed.load(Ordering::Relaxed) & mask != 0
     }
 }
 

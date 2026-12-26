@@ -328,12 +328,6 @@ export interface PutReport {
   unreadable: number;
   /** Stopped part way; the item in progress was taken back. */
   cancelled: boolean;
-  /**
-   * A postmarketOS phone's only (pmos.rs's PmosPut): the app the drop was let
-   * go over took it; false when nothing there takes files; null when it wasn't
-   * tried.
-   */
-  taken?: boolean | null;
 }
 
 /** What the launcher on a plugged-in phone says about remote access. */
@@ -348,28 +342,4 @@ export interface RemoteUsbStatus {
   id: string;
   /** This computer is already paired with it. */
   pairedHere: boolean;
-}
-
-/** A postmarketOS phone on the USB cable (pmos.rs, pmos_status). */
-export interface PmosPhone {
-  /** Which phone, by its SSH host key; empty while its SSH is not answering. */
-  id: string;
-  /** Its SSH answers. */
-  ssh: boolean;
-  /** This computer has signed in to it before. */
-  paired: boolean;
-  name?: string | null;
-  user?: string | null;
-  os?: string | null;
-}
-
-/** Where a postmarketOS phone's desktop is (pmos.rs, the "pmos:session" event). */
-export interface PmosSessionEvent {
-  id: string;
-  state: "launching" | "running" | "ended" | "failed";
-  /** While launching: connecting (0), putting the helper on the phone (1), starting the screen (2). */
-  step?: number;
-  /** Why it ended or failed; none when it was closed on purpose. */
-  message?: string;
-  name: string;
 }

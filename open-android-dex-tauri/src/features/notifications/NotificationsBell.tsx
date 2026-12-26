@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { error as logError, info as logInfo } from "@tauri-apps/plugin-log";
-import { IS_MAC, THIS_COMPUTER, THIS_COMPUTER_CAP } from "../../lib/host";
+import { THIS_COMPUTER, THIS_COMPUTER_CAP } from "../../lib/host";
 import { Icon, type IconName } from "../../ui/Icon";
 import { Popover, Switch } from "../../ui/kit";
 
@@ -218,7 +218,7 @@ function Panel({ state, onState }: { state: NotificationState; onState: (s: Noti
   const refused = state.phones.filter((p) => p.state === "refused");
   // The system shows none, so no phone is asked for them: the callout below says why.
   const held = live.length === 0 && (state.system === "off" || state.system === "unavailable");
-  const settingsName = IS_MAC ? "System Settings" : "Windows settings";
+  const settingsName = "Windows settings";
 
   return (
     <>
@@ -301,7 +301,7 @@ function Panel({ state, onState }: { state: NotificationState; onState: (s: Noti
             <Option
               icon="speaker"
               title="Play a sound"
-              detail={`${IS_MAC ? "Your Mac's" : "Your PC's"} usual alert sound`}
+              detail="Your PC's usual alert sound"
               checked={state.sound}
               onChange={(v) => choose("sound", v)}
             />
@@ -411,7 +411,7 @@ function Panel({ state, onState }: { state: NotificationState; onState: (s: Noti
           {test.kind === "sent" || test.kind === "failed" ? test.text : ""}
         </p>
         <button className="link muted shrink-0 text-[12px]" onClick={fix} title={`Open ${settingsName}`}>
-          {IS_MAC ? "System Settings" : "Settings"}
+          Settings
           <Icon name="arrowUpRight" size={12} />
         </button>
       </footer>

@@ -63,9 +63,7 @@ import java.util.regex.Pattern;
 public class DesktopWindowsTest {
 
     private static final String PKG = "com.ccrstech.openandroiddex.launcher";
-    private static final String WEB = PKG + ".WebActivity";
-    /** A Linux app's window: its taskbar tiles are its own (LinuxWindows), one per X window. */
-    private static final String LINUX_APP_WINDOW = PKG + ".LinuxWindowActivity";
+    private static final String SETTINGS = PKG + ".SettingsActivity";
 
     private Context app;
 
@@ -74,7 +72,6 @@ public class DesktopWindowsTest {
         DeskTestKit.phone();
         app = RuntimeEnvironment.getApplication();
         DeskGpuShadow.available = true;
-        ReflectionHelpers.setStaticField(LinuxActivity.class, "live", null);
         openSet().clear();
     }
 
@@ -135,9 +132,9 @@ public class DesktopWindowsTest {
     public void everyDesktopWindow_wearsABar_keepsClearOfIt_andIsListed() throws Exception {
         List<String> windows = desktopWindows();
         System.out.println("desktop windows in the manifest: " + windows);
-        assertTrue(windows.contains(PKG + ".SettingsActivity"));
-        assertTrue(windows.contains(WEB));
-        assertTrue(windows.contains(LINUX_APP_WINDOW));
+        assertTrue(windows.contains(SETTINGS));
+        assertTrue(windows.contains(PKG + ".FileTransferActivity"));
+        assertTrue(windows.contains(PKG + ".TaskManagerActivity"));
         assertFalse("the desktop itself is not one", windows.contains(PKG + ".LauncherActivity"));
         CaptionService cs = Robolectric.buildService(CaptionService.class).get();
         List<String> broken = new ArrayList<>();
@@ -148,7 +145,7 @@ public class DesktopWindowsTest {
             boolean clear = listed || src.contains("OwnWindows.keepClearOfBar(this)");
             if (!bar) broken.add(shortName(w) + ": no bar");
             if (!clear) broken.add(shortName(w) + ": under its bar");
-            if (!listed && !LINUX_APP_WINDOW.equals(w)) broken.add(shortName(w) + ": not on the taskbar");
+            if (!listed) broken.add(shortName(w) + ": not on the taskbar");
         }
         assertTrue("every desktop window wears a bar, keeps clear of it and is listed: " + broken,
                 broken.isEmpty());
@@ -190,7 +187,6 @@ public class DesktopWindowsTest {
         ActivityController<LauncherActivity> c = launcher();
         try {
             List<String> listed = new ArrayList<>(desktopWindows());
-            listed.remove(LINUX_APP_WINDOW);
             openSet().addAll(listed);
             List<String> labels = tileLabels(strip(c.get()));
             assertEquals("one tile per open window: " + labels, listed.size(), labels.size());
@@ -202,15 +198,15 @@ public class DesktopWindowsTest {
     }
 
     @Test
-    public void webViewer_hasATaskbarTile_thatBringsItBack() throws Exception {
+    public void settings_hasATaskbarTile_thatBringsItBack() throws Exception {
         ActivityController<LauncherActivity> c = launcher();
-        ActivityController<WebActivity> web = Robolectric.buildActivity(WebActivity.class).setup();
+        ActivityController<SettingsActivity> settings = Robolectric.buildActivity(SettingsActivity.class).setup();
         try {
             DeskTestKit.settle(300);
             LinearLayout row = strip(c.get());
             List<String> labels = tileLabels(row);
-            int at = labels.indexOf(app.getString(R.string.wb_label));
-            assertTrue("the Web viewer has a tile: " + labels, at >= 0);
+            int at = labels.indexOf(app.getString(R.string.settings_label));
+            assertTrue("Settings has a tile: " + labels, at >= 0);
             while (shadowOf(c.get()).getNextStartedActivity() != null) {
                 // nothing started before the click counts
             }
@@ -218,12 +214,12 @@ public class DesktopWindowsTest {
             DeskTestKit.settle(100);
             Intent started = shadowOf(c.get()).getNextStartedActivity();
             assertNotNull("the tile opens something", started);
-            assertEquals(WEB, started.getComponent().getClassName());
+            assertEquals(SETTINGS, started.getComponent().getClassName());
         } finally {
-            web.pause().stop().destroy();
+            settings.pause().stop().destroy();
             c.pause().stop().destroy();
         }
-        assertFalse("closing it takes it off the taskbar", openSet().contains(WEB));
+        assertFalse("closing it takes it off the taskbar", openSet().contains(SETTINGS));
     }
 
     // ── the Task Manager ────────────────────────────────────────────────────
@@ -243,7 +239,6 @@ public class DesktopWindowsTest {
     @Test
     public void everyListedWindow_hasATaskManagerRow() throws Exception {
         List<String> listed = new ArrayList<>(desktopWindows());
-        listed.remove(LINUX_APP_WINDOW);
         openSet().addAll(listed);
         ActivityController<TaskManagerActivity> c = Robolectric.buildActivity(TaskManagerActivity.class).setup();
         try {

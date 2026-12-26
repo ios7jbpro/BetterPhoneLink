@@ -852,7 +852,9 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
                         maybeRebuildForDisplay();
                         // A desktop that follows its window changes size and, on a
                         // screen of another scale, density: Linux's windows follow.
-                        LinuxWindows.get(LauncherActivity.this).desktopChanged();
+                        if (Linux.available(LauncherActivity.this)) {
+                            LinuxWindows.get(LauncherActivity.this).desktopChanged();
+                        }
                     }
                 }
             };
@@ -923,7 +925,7 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
         // in this very process. Registering REPLACES any earlier listener, so a
         // density-driven relaunch of the desktop cannot leave a dead one behind.
         OwnWindows.setListener(ownWindowsListener);
-        LinuxWindows.get(this).addListener(linuxWindowsListener);
+        if (Linux.available(this)) LinuxWindows.get(this).addListener(linuxWindowsListener);
         // Same again for the notification listener: it is a service in this
         // very process, so it reports directly rather than over a broadcast.
         // Registered whether or not the grant is in place — the service binds
@@ -1162,7 +1164,7 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
         } catch (Exception ignored) {
         }
         OwnWindows.clearListener(ownWindowsListener);
-        LinuxWindows.get(this).removeListener(linuxWindowsListener);
+        if (Linux.available(this)) LinuxWindows.get(this).removeListener(linuxWindowsListener);
         DexNotifications.clearListener(notificationListener);
         // The call banner is an overlay window, so — like the taskbar and the
         // transfer card — it outlives this activity unless it is taken down
@@ -2125,7 +2127,7 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
         // has — the app list, the grid, the taskbar overlay and the caption
         // service all land in the same second — and anything that arms a
         // platform deadline against the main thread is asking to miss it.
-        if (Linux.abiSupported()) {
+        if (Linux.available(this)) {
             // The shared folder exists from the first desktop session, not
             // from the first Linux launch: someone staging files in My Files
             // or over USB before ever opening Linux has to find it there. Off
@@ -3042,16 +3044,14 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
         // launcher's build.gradle) carries neither proot nor QEMU, and a tile
         // that can only answer "Linux setup failed: unsupported abi" is worse
         // than no tile.
-        if (Linux.abiSupported()) {
+        if (Linux.available(this)) {
             tiles.add(glyphTile("🐧", getString(R.string.ln_label),
                     v -> launchLinux(), this::showLinuxMenu));
         }
-        if (Docker.abiSupported()) {
+        if (Docker.available(this)) {
             tiles.add(glyphTile("🐳", getString(R.string.dk_label),
                     v -> launchDocker(), this::showDockerMenu));
         }
-        tiles.add(glyphTile("🌐", getString(R.string.wb_label),
-                v -> launchWeb(), this::showWebMenu));
         // Only where a computer made this display. The pane on the left of
         // that window IS the computer's filesystem, and there is no computer
         // when the shell is drawn on the phone's own screen — the same
@@ -3825,62 +3825,6 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
         } catch (Exception e) {
             Toast.makeText(this, getString(R.string.lx_tx_cannot_open_folder),
                     Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    /** Right-click / long-press on the Web viewer tile. */
-    private void showWebMenu(View anchor) {
-        android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchor);
-        menu.getMenu().add(0, 1, 0, getString(R.string.wb_label));
-        boolean running = WebService.isRunning();
-        menu.getMenu().add(0, 2, 1, getString(running ? R.string.wb_stop : R.string.wb_start));
-        // One explicit id per branch and no trailing else, for the reason
-        // spelled out on showLinuxMenu.
-        menu.setOnMenuItemClickListener(item -> {
-            int id = item.getItemId();
-            if (id == 1) {
-                launchWeb();
-            } else if (id == 2) {
-                if (WebService.isRunning()) {
-                    WebService.stop(this);
-                } else {
-                    WebService.start(this);
-                }
-            }
-            return true;
-        });
-        menu.show();
-    }
-
-    /**
-     * Open the Web viewer window, centered and freeform.
-     *
-     * Deliberately does NOT start serving on the way in. Handing a phone's
-     * screen to the network has to be an explicit press, on a window that has
-     * already said what the access code is and who can reach it.
-     */
-    private void launchWeb() {
-        hideDrawer();
-        dismissPopups();
-        // Same restore dance as Settings, Linux and Docker: our own package
-        // has no taskbar icon, so a minimised window can only come back
-        // through CaptionService — and it must name THIS activity.
-        if (minimisedActivities.contains(WebActivity.class.getName())) {
-            sendBroadcast(new Intent(ACTION_RESTORE)
-                    .setPackage(getPackageName())
-                    .putExtra("pkg", getPackageName())
-                    .putExtra("activity", WebActivity.class.getName()));
-            return;
-        }
-        Intent intent = new Intent(this, WebActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        ActivityOptions opts = shapeForDesktop(
-                ActivityOptions.makeBasic(),
-                desktopWindowRect(WebActivity.class, dp(760), dp(720)));
-        try {
-            startActivity(intent, opts.toBundle());
-        } catch (Exception e) {
-            Toast.makeText(this, getString(R.string.wb_cannot_open), Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -6589,9 +6533,6 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
             } else if (LinuxSettingsActivity.class.getName().equals(activity)) {
                 label = getString(R.string.ln_settings_title);
                 glyph = "⚙"; // gear
-            } else if (WebActivity.class.getName().equals(activity)) {
-                label = getString(R.string.wb_label);
-                glyph = "🌐"; // the drawer's own tile for it
             } else {
                 continue;
             }
@@ -6620,8 +6561,6 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
                     openLinuxRemote();
                 } else if (LinuxSettingsActivity.class.getName().equals(target)) {
                     openLinuxSettings();
-                } else if (WebActivity.class.getName().equals(target)) {
-                    launchWeb();
                 } else {
                     launchSettings();
                 }
@@ -6639,6 +6578,7 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
      * A dialog over another window gets no tile of its own, as on any desktop.
      */
     private void addLinuxWindowTiles() {
+        if (!Linux.available(this)) return;
         LinuxWindows lw = LinuxWindows.get(this);
         for (LinuxWindows.Entry e : lw.taskbar()) {
             ImageView icon = new ImageView(this);
@@ -6685,7 +6625,7 @@ public class LauncherActivity extends Activity implements WidgetLaunch.Desktop {
      * display, a container that is installed and ready, an ABI that runs it.
      */
     private boolean linuxAppsWanted() {
-        return Linux.abiSupported() && !onPhone() && Linux.isInstalled(this)
+        return Linux.available(this) && !onPhone() && Linux.isInstalled(this)
                 && "ready".equals(Linux.readStatus(this).phase);
     }
 

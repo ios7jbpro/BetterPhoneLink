@@ -1,167 +1,15 @@
 # Tests
 
-`openandroiddex-signal` is a protocol implementation, which makes it the one
-piece of this project worth checking without a phone in your hand. It runs under
-plain Node with no dependencies:
+This directory holds the host- and device-side checks for BetterPhoneLink's
+**Windows + Android** desktop, app-window, notification, share/photos, touchpad,
+game-mode, and window-daemon flows.
 
-```sh
-node test/signal-test.js
-```
-
-It starts the rendezvous on a spare port and runs a host and two viewers through
-the exact message dance the phone and the browser do — including a viewer trying
-to forge another viewer's id, a viewer closing its tab, and the phone
-reconnecting to reclaim its room.
-
-It is also how the half-open socket bug was found: a socket taken over from an
-HTTP upgrade emits `end`, not `close`, so a viewer that shut its tab was never
-reported gone and its room entry lived forever.
-
-`openandroiddex-remote` is the other protocol worth checking off a phone, and
-`remote-test.js` runs both of its ends against each other — over the real public
-relays and address lookup, so it needs the internet, and with Rust and Node:
-
-```sh
-node test/remote-test.js
-```
-
-It plays LinuxService: runs the phone daemon, writes the computer list the way
-the app does when a pairing arrives, and then logs in through the tunnel with
-the system's own OpenSSH, on the host key the daemon generated and the
-`~/.ssh` files the pairing wrote (under a scratch HOME — the real one is never
-touched). Along the way: an unpaired computer turned away with a sentence, the
-direct path and the relay-only one, 4 MB intact with half-close, a removal
-closing a live session, scp, three sessions at once over the relay alone, the
-daemon on its own resolver taking new DNS servers from a `net` and staying
-reachable, a reopened code ending at its first deadline by the wall clock, and
-a changed host key refused. Then files onto the phone with `dexremote put` —
-SFTP inside the tunnel, against the same real sshd: a file and a folder byte
-for byte, with their times and executable bit, a link inside the folder left
-out and said so, a second and third drop named the way Thunar names copies
-and the first one untouched, the relay alone, Ctrl+C taking back the folder it
-was in the middle of, a host key other than the paired one refused before a
-byte is sent, and every copy's session let go. And back with `dexremote
-get`: the guest's script and Send To entry written, the script run as Thunar
-runs it, a file and a folder fetched into a scratch Downloads byte for byte
-(a large one in ranges), what had gone or was unreadable in Linux counted and
-not fatal, "(2)" for a second copy, and the dock's icon sending to the
-computer that is looking. Then the desktop, with `dexremote desktop` against
-a stand-in websockify: refused with a sentence when there is no Linux, never
-started unless asked, a start the app reports failed, the size held to what a
-phone can carry, the password handed over, the page and 1 MB of WebSocket
-through the tunnel as one session, requests from other sites and other host
-names turned away, and Ctrl+C letting the phone go at once. And the desktop as
-video, against a stand-in LinuxStream on a Unix socket: the phone saying it
-has it, the address printed, the app's page through with the token kept here,
-1 MB both ways, other tokens, origins and hosts refused, and a phone without
-it refusing in a sentence.
-
-The desktop over adb (`doc/usb-desktop.md`) has its own, with Node 24 and a JDK:
-
-```sh
-node test/usb-desktop-test.mjs
-node test/usb-desktop-test.mjs --device [serial] [--size 2560x1440]
-```
-
-The first runs the window's H.264 handling and key mapping as they are (Node
-imports the `.ts` files), and the launcher's own `LinuxStreamRfb` and
-`LinuxStreamSocket`, compiled for this JVM, against a stand-in Xvnc in Node:
-VncAuth, the encodings asked for, every sampled pixel, the cursor, a resize,
-input, the clipboard — TigerVNC's extended one, UTF-8 both ways up to Xvnc's
-256 KB, and Latin-1 against a server without it — the probe and the WebSocket. `--device` then runs the
-stream classes on a phone under `app_process` as the shell user — nothing is
-installed and the launcher is not touched — against a stand-in Xvnc on the
-phone's own loopback that changes every pixel of every frame, and a headless
-Chrome decodes the hardware-encoded stream with WebCodecs, sends input and a
-resize, and prints the frame rate and where the time goes. It cleans up after
-itself; the frame rate is checked only on a cable, since wireless debugging's
-is the link's.
-
-Linux apps as windows of their own (`doc/linux-windows.md`) have their pure
-parts checked the same way, with a JDK:
-
-```sh
-node test/linux-windows-test.mjs
-```
-
-It compiles the launcher's own `X11`, `X11Keys`, `LinuxWm` and `LinuxApps` for
-this JVM and runs them: keysyms found in a us layout's columns, Shift and Level
-3 where they are needed, a keycode lent to a keysym the layout lacks and never
-taken back while held; the session's Xauthority cookie; the guest's xfconf
-`xsettings` channel read as XSETTINGS names, the user's file winning, and the
-XSETTINGS wire format read back byte for byte; damage rectangles clipped and
-merged; and the `.desktop` scanner on a scratch rootfs — what the menu hides
-left out, field codes dropped, a terminal app wrapped, `~/.local` overriding,
-and icons found through links that name guest paths, and through links proot
-wrote with this side's. The window manager against a real Xvnc needs a guest
-and is recorded in the design record.
-
-The size the Linux desktop takes for its window (`doc/linux-viewer.md`, "The
-desktop follows the window") is checked the same way, with a JDK:
-
-```sh
-node test/linux-guest-size-test.mjs
-```
-
-It loads the viewer's rule (`dex-size.js`) in Node, compiles the launcher's copy
-(`LinuxGuestSize`) for this JVM, and runs both over some 300,000 boxes and
-whole windows (each window with the bar docked and folded, the keys row pinned
-and not): the two agree to the pixel, the bar and keys row heights the launcher
-assumes are `dex.css`'s, and `LinuxService`'s floor and ceiling move no size a
-window asks for; the phone's desktop is its box's shape to within one of its
-own pixels — under half a CSS pixel in any window a phone has — even, with its
-short side 720 to 1200 and its long side at most 2400, the same desktop
-whichever way round, at one scale in both orientations wherever no limit
-applies; the desktop display's fits its window at whole device pixels per
-guest pixel. A phone turning, XFCE
-laying itself out again and the dock keeping up need a phone, and are listed as
-unverified in the design record.
-
-The dock keeping up with those sizes (`openandroiddex-linux/README.md`, "And it
-follows the screen") has its logic checked with Python 3 (`PYTHON`, or
-`python3` on PATH):
-
-```sh
-node test/linux-dockfit-test.mjs
-```
-
-It cuts `dockfit.py` out of `linux-rt.sh`'s own heredoc, exactly as the script
-writes it into a guest, and runs it against canned `xfconf-query -l -v` output:
-a fresh guest left as dock.py made it, the phone turned upright and back (each
-a length set through xfconfd and recorded), a length someone chose, a dock they
-moved, a deskbar, a guest with no record, and no top bar all left alone; a guest
-from before it, with no record yet — a chosen 50 % left alone, dock.py's own
-length for another height taken over, a new guest started under the old 600
-floor recognised by the start height it is handed, and the one ambiguity left
-(a chosen 98 % is also dock.py's) shown for what it is — and the failures; on
-a 64-bit Linux, the X event's layout too. It also checks
-`linux-rt.sh` itself: the heredoc closed ahead of the session string, and no
-apostrophe inside that single-quoted string, which a lone one would end early
-without a word from `sh -n`.
-
-The Linux setup script's helpers (`openandroiddex-linux/README.md`, "Skip,
-Restart and a line that moves") are checked on a phone, under its own
-`/system/bin/sh` — mksh, the shell the app runs the script with, whose
-arithmetic is 32-bit:
-
-```sh
-node test/linux-setup-test.mjs [serial]
-```
-
-It pushes the script and `test/linux-setup/checks.sh` to a directory of its own
-in `/data/local/tmp` and runs, as the shell user, the functions cut out of the
-real script by name, every guest command handed to a stand-in — no rootfs, and
-nothing of the app touched: a step's line (apt's status lines read from the
-end, a tarball's percent with no 32-bit overflow, the ticker publishing within
-5 s and gone after), dpkg left half way and the repair that finishes a wanted
-package and removes a skipped one, one package's state read from dpkg's status
-file with no apt (half-configured is not installed, and a name another only
-begins with is not that one), Restart's clean-up, what an app no longer
-wanted leaves behind, a half-extracted VS Code or IntelliJ never taken for an
-install, an extract that lands whole or leaves the old tree, a download kept
-through a timeout and started over only for curl 33 or HTTP 416, and the setsid
-re-exec keeping the pid while one group kill takes the whole run. It removes
-what it pushed. What needs a guest is listed as unverified in the design record.
+> **Note:** The on-phone Linux, Docker, Remote (`openandroiddex-remote`), and
+> WebRTC/Signal (`openandroiddex-signal`) stack has been extracted into
+> **https://github.com/ios7jbpro/BetterPhoneLink-Linux**. Any remaining legacy
+> `signal-*`, `remote-*`, `usb-desktop-*`, or `linux-*` scripts in `test/`
+> belong to that extracted stack and are no longer part of this repository's
+> test suite.
 
 The phone apps' windows (`doc/apps-on-pc.md`) keep their app when their
 connection goes — the cable pulled with Wi‑Fi still there — and the phone's
@@ -172,7 +20,7 @@ nothing of the app's running:
 node test/apps-reconnect-test.mjs [serial]
 ```
 
-It pushes the window daemon's dex (build it first: `openandroiddex-wmd/build.sh`,
+It pushes the window daemon's dex (build it first: `openandroiddex-wmd\build.cmd`,
 or `npm run apk`) and runs the app server as the app does, then speaks the
 window wire to it over adb: a window that waits for its computer and takes a
 new connection, a second connection taking it from the first, a window closed
@@ -472,6 +320,5 @@ Ultra lists: the rate asked for, or the panel's next one down; never above the
 phone's own ceiling; only modes the size the phone is set to; and the rates offered
 at that size, fastest first, each once.
 
-Everything else needs a device. `doc/web-viewer.md`, `doc/remote-access.md`,
-`doc/usb-desktop.md`, `doc/apps-on-pc.md`, `doc/phone-notifications.md` and
-`doc/game-mode.md` list what is still unverified there.
+Everything else needs a device. `doc/apps-on-pc.md`, `doc/phone-notifications.md`,
+and `doc/game-mode.md` list what is still unverified there.

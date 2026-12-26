@@ -1,7 +1,7 @@
 [package]
 name = "betterphonelink"
-version = "0.3.37"
-description = "Samsung-DeX-style desktop for Android phones"
+version = "0.3.38"
+description = "Samsung-DeX-style desktop for Android phones on Windows"
 authors = ["Idrees Khan"]
 license = "GPL-3.0-or-later"
 repository = "https://github.com/dotnetdreamer/open-android-dex"
@@ -9,7 +9,7 @@ edition = "2021"
 
 [lib]
 name = "betterphonelink_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [[bin]]
 name = "BetterPhoneLink"
@@ -41,35 +41,12 @@ time = { version = "0.3", features = ["formatting", "macros", "local-offset"] }
 # renderers with their own dependency trees — we only ever need the module
 # matrix, which the connect screen draws as an SVG itself.
 qrcode = { version = "0.14", default-features = false }
-# Lets the frontend ask which host it is on, synchronously and before first
-# paint — the titlebar is laid out differently on macOS (traffic lights on the
-# left, drawn by the system) and the Miracast tab does not exist there at all.
-tauri-plugin-os = "2"
-# Remote access: SSH into the phone's Linux from this computer, from any
-# network. The same crate the phone's daemon is built from, so the two ends
-# share one protocol implementation and `cargo test` there runs both against
-# each other. It brings iroh (QUIC, hole punching, the relay fallback).
-openandroiddex-remote = { path = "../../openandroiddex-remote" }
-# The ProxyCommand runs before Tauri does and needs a runtime of its own; this
-# is the same tokio Tauri already links.
-tokio = { version = "1", features = ["rt-multi-thread", "sync"] }
-# A postmarketOS phone on the Desktop tab (pmos.rs): SSH over its USB network,
-# the same russh, features and all, that the remote-access crate already
-# builds; and the WebSocket handshake its window's port answers, whose SHA-1
-# and base64 are already in the tree as well.
-russh = { version = "0.64", default-features = false, features = ["ring"] }
-sha1_smol = "1"
-base64 = "0.22"
-
-# Game controllers for the phone apps' windows (apps/gamepad.rs): each system's
-# own reader — Windows.Gaming.Input through the `windows` crate this app has,
-# IOKit HID on a Mac — with hot-plug and SDL's controller database, so
-# PlayStation and Switch pads map as Xbox ones do. A Linux computer's windows
-# are scrcpy's, which reads controllers itself (scrcpy.rs, --gamepad=uhid).
-[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-gilrs = { version = "0.11", default-features = false, features = ["wgi"] }
 
 [target.'cfg(windows)'.dependencies]
+# Game controllers for the phone apps' windows (apps/gamepad.rs):
+# Windows.Gaming.Input through the `windows` crate this app has, with hot-plug
+# and SDL's controller database so PlayStation and Switch pads map as Xbox ones.
+gilrs = { version = "0.11", default-features = false, features = ["wgi"] }
 windows-sys = { version = "0.60", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
@@ -98,6 +75,8 @@ windows-sys = { version = "0.60", features = [
     # The job every scrcpy is put in, which ends them with this app however
     # it ends (scrcpy.rs, end_with_this_app).
     "Win32_System_JobObjects",
+    # WinHTTP HTTPS client for on-demand GitHub Releases APK downloads (linux_app.rs).
+    "Win32_Networking_WinHttp",
 ] }
 
 # The phone's apps in windows of their own (src/apps/win): a Win32 window per
@@ -158,193 +137,13 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Native window control for the spawned scrcpy windows (embed/macos.rs).
-# Both crates are already in the tree — tao and wry build on them — so this
-# adds resolution, not compilation. The Accessibility API needs no crate: it is
-# six C entry points in ApplicationServices, declared in that module.
-#
-# There is no macOS counterpart to the CSPRNG entry above: `fill_random` reads
-# /dev/urandom on every non-Windows host (wireless.rs).
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-core-foundation = { version = "0.3", features = [
-    "CFBase",
-    "CFString",
-    "CFDictionary",
-    # The window list a desktop that follows its window is watched through
-    # (embed/macos.rs window_scale): an array of dictionaries of numbers.
-    "CFArray",
-    "CFNumber",
-    "CFCGTypes",
-    # The trackpad tap is a Mach port pumped on a run loop of its own
-    # (gestures/macos.rs), which is the only way to receive one off the main
-    # thread.
-    "CFMachPort",
-    "CFRunLoop",
-] }
-# `NSEnumerator` is what puts `iter()` on the NSSet of touches an event
-# carries; without it the set can be counted but not walked.
-objc2-foundation = { version = "0.3", default-features = false, features = [
-    "std",
-    "NSSet",
-    "NSEnumerator",
-    # NSRect and friends, for the title bar measurement in display.rs.
-    "NSGeometry",
-    # The phone apps' windows (apps/mac): text input's strings and ranges, the
-    # window delegate's notifications, a display layer's error, an app's icon.
-    "NSArray",
-    "NSAttributedString",
-    "NSData",
-    "NSError",
-    "NSNotification",
-    "NSObjCRuntime",
-    "NSRange",
-    "NSString",
-    # A file dropped on one of them, as Finder hands it over.
-    "NSURL",
-    # Whether this run is the app bundle, which the notification center needs.
-    "NSBundle",
-    # A drag carried out of a phone app's window (apps/mac): the queue its
-    # files are written on as they are dropped, and the error a failed one gives.
-    "NSOperation",
-    "NSDictionary",
-] }
-# Quartz Event Services, for the trackpad tap. Already in the tree via
-# objc2-app-kit, so this adds resolution rather than compilation — and unlike
-# the Accessibility API in embed/macos.rs, the tap is enough C surface
-# (callback types, four enums, a Mach port) that hand-declaring it would be
-# a liability rather than six lines.
-objc2-core-graphics = { version = "0.3", default-features = false, features = [
-    "std",
-    "objc2",
-    "CGEvent",
-    "CGEventTypes",
-    # Which screen the desktop's window is on (embed/macos.rs window_scale).
-    "CGWindow",
-    "CGGeometry",
-    # The phone's touchpad moving this Mac's pointer over the phone's windows
-    # (apps/mac, pad): a warp, which takes no permission and posts no event.
-    "CGRemoteOperation",
-    "CGError",
-    # …and game controls' look area holding the pointer still while the mouse
-    # moves (apps/mac, CGAssociateMouseAndMouseCursorPosition takes a boolean_t).
-    "libc",
-] }
-objc2-app-kit = { version = "0.3", default-features = false, features = [
-    "std",
-    # runningApplicationWithProcessIdentifier: takes a pid_t, which this
-    # feature is what supplies.
-    "libc",
-    "NSRunningApplication",
-    # Trackpad gestures (gestures/macos.rs). A CGEvent carries no public touch
-    # data; NSEvent does, and NSTouch is where a finger's normalised position
-    # comes from. NSWorkspace answers which application is in front, which is
-    # what stops a swipe in another app from reaching the phone.
-    "NSEvent",
-    "NSTouch",
-    # touchesMatchingPhase:inView: is declared on NSEvent but gated behind
-    # both of these, because its argument is an NSView.
-    "NSResponder",
-    "NSView",
-    "NSWorkspace",
-    # frameRectForContentRect:styleMask: — how tall the title bar of the
-    # desktop's window will be (display.rs).
-    "NSWindow",
-    # …and eventWithCGEvent: is gated behind the CoreGraphics bridge.
-    "objc2-core-graphics",
-    # The phone's apps in windows of their own (apps/mac): the window, its
-    # view and its text input, the title bar's Back, the screens, and the
-    # view's layer that the picture's layer sits in.
-    "NSApplication",
-    "NSButton",
-    "NSColor",
-    "NSControl",
-    "NSGraphics",
-    "NSImage",
-    "NSLayoutConstraint",
-    "NSScreen",
-    "NSText",
-    "NSTextField",
-    "NSTextInputClient",
-    "NSTitlebarAccessoryViewController",
-    "NSTrackingArea",
-    "NSViewController",
-    "objc2-quartz-core",
-    # Their sound menu, the files dropped on them, and this Mac's clipboard
-    # watched as it changes (apps/mac, apps/clipboard.rs).
-    "NSCell",
-    "NSDragging",
-    "NSMenu",
-    "NSMenuItem",
-    "NSPasteboard",
-    "NSPasteboardItem",
-    # …the title bar's More, and the small bar a full-screen window slides
-    # down from the top of the screen (More's menu is NSMenu's, above).
-    "NSAnimation",
-    "NSAnimationContext",
-    "NSFont",
-    "NSFontDescriptor",
-    "NSParagraphStyle",
-    "NSVisualEffectView",
-    # …a drag carried out of one onto this Mac: Finder's own kind, files
-    # promised and written as they are dropped (apps/mac).
-    "block2",
-    "NSDraggingItem",
-    "NSDraggingSession",
-    "NSFilePromiseProvider",
-    # Keep a copy's Change… (send/pick.rs): the system's folder chooser.
-    "NSOpenPanel",
-    "NSPanel",
-    "NSSavePanel",
-    # …game controls' look area, which hides the pointer while it has the mouse (apps/game).
-    "NSCursor",
-] }
-# The picture of a phone app's window on a Mac (apps/mac/video.rs): a layer
-# macOS decodes H.264 into, and the CoreMedia buffers it takes. The same
-# objc2 family as the rest, so these add bindings rather than a new runtime.
-objc2-av-foundation = { version = "0.3", default-features = false, features = [
-    "std",
-    "AVAnimation",
-    "AVQueuedSampleBufferRendering",
-    "AVSampleBufferDisplayLayer",
-    "objc2-core-media",
-    "objc2-quartz-core",
-] }
-objc2-core-media = { version = "0.3", default-features = false, features = [
-    "std",
-    "CMBase",
-    "CMBlockBuffer",
-    "CMFormatDescription",
-    "CMSampleBuffer",
-    "CMTime",
-] }
-objc2-quartz-core = { version = "0.3", default-features = false, features = [
-    "std",
-    "CALayer",
-    "CATransaction",
-    "objc2-core-foundation",
-] }
-# The main thread's queue, which AppKit's work for those windows goes through.
-dispatch2 = "0.3"
-# The phone's notifications as this Mac's own (src/notifications/macos.rs):
-# the notification center, its categories of buttons and reply box, and the
-# delegate that hears a click. Already in the tree (UIKit's bindings bring
-# it), so this adds compilation for the Mac, not a new family. Its completion
-# handlers are blocks.
-objc2-user-notifications = { version = "0.3", default-features = false, features = [
-    "std",
-    "block2",
-    "bitflags",
-    "UNNotification",
-    "UNNotificationAction",
-    "UNNotificationAttachment",
-    "UNNotificationCategory",
-    "UNNotificationContent",
-    "UNNotificationRequest",
-    "UNNotificationResponse",
-    "UNNotificationSettings",
-    "UNNotificationSound",
-    "UNNotificationTrigger",
-    "UNUserNotificationCenter",
-] }
-block2 = "0.6"
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = 0
+
+[profile.release]
+debug = false
+strip = "symbols"
+opt-level = "s"

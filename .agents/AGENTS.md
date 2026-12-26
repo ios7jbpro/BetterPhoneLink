@@ -1,8 +1,19 @@
 # Agent Guide
 
-Open Android DeX is an original project: the PC app, the launcher shell, the
-window daemon and both guest environments are all written here. Nothing in this
-repository is derived from another product's source.
+BetterPhoneLink (forked from Open Android DeX) is an original **Windows + Android**
+project: the Windows PC app, the pure-Java universal launcher APK (`:app`, ~1.76 MB),
+the uid-2000 window daemon (`openandroiddex-wmd`), and our scrcpy patches are all
+maintained here. Nothing in this repository is derived from another product's source.
+
+- **Windows + Android only.** macOS/Linux desktop builds and postmarketOS (`pmos`)
+  support have been removed.
+- **Standalone Linux stack lives elsewhere.** The heavy on-phone Linux / Docker /
+  Remote / WebRTC stack (~180 MB of native binaries and assets) has been extracted
+  into **https://github.com/ios7jbpro/BetterPhoneLink-Linux** (`BetterPhoneLink-Linux.apk`,
+  package `com.ccrstech.linuxondroid`). The Windows app downloads it on demand from
+  that repository's GitHub Releases via WinHTTP (`src-tauri/src/linux_app.rs`),
+  caches it locally, and installs it over ADB when the user selects the Apps tab's
+  **Linux** tile or the menu's **Install / Update Linux on phone** item.
 
 ## Architecture rules
 
@@ -49,20 +60,28 @@ for the measurements behind them.
   commit them. If you do not have them locally, you are not missing anything you
   need.
 
-## Testing
+## Testing & build pipeline
 
 - Run the app with `npm run tauri dev` from `open-android-dex-tauri/`. That is the
   only flow that stages the payloads and applies permissions in the order that
   matters — never hand-launch scrcpy or sideload the APK to test.
+- `open-android-dex-tauri/scripts/build-launcher-apk.mjs` (`npm run apk`) builds
+  the `:app` launcher APK, `openandroiddex-wmd.dex`, and patched `scrcpy-server`,
+  skipping unchanged legs via SHA-256 input-hash stamps in `.cache/apk-build-stamps.json`.
+  Use `FORCE_REBUILD=1` to bypass stamps, or `SKIP_LAUNCHER_APK=1`,
+  `SKIP_WMD_DEX=1`, and `SKIP_SCRCPY_SERVER=1` to skip individual legs.
+- Rust builds use `[lib] crate-type = ["rlib"]`, tuned dev/release debuginfo and
+  symbol-stripping profiles (`src-tauri/Cargo.toml`), and the bundled `rust-lld`
+  linker (`src-tauri/.cargo/config.toml`). Gradle builds enable caching,
+  parallelism, VFS watching, and configuration cache (`openandroiddex-launcher/gradle.properties`).
 - When phones that are not under test are plugged in (someone else's, or ones
   another session is using), start the app with `OADX_ONLY_PHONES` naming the
   phone under test: its serial as `adb devices` shows it, or its `ro.serialno`,
-  which also matches it on wireless debugging. Several go with commas, and add
-  `pmos` to use a postmarketOS phone too. Without it, starting the app touches
-  every attached phone: it switches off the child-process limit, pushes a helper
-  and starts its app server and notifications, calls remembered Wi-Fi phones back,
-  and can open a desktop on the first phone that is ready. With it, the other
-  phones are left out of the device list and the log says
+  which also matches it on wireless debugging. Several go with commas. Without it,
+  starting the app touches every attached phone: it switches off the child-process
+  limit, pushes a helper and starts its app server and notifications, calls
+  remembered Wi-Fi phones back, and can open a desktop on the first phone that is
+  ready. With it, the other phones are left out of the device list and the log says
   `phones: leaving … alone`.
 - Always kill any server or port you launch when you are done.
 - The launcher's desktop windows have unit tests that run on the computer

@@ -21,23 +21,8 @@ android {
         // finding a stale one meant pulling base.apk off the device and reading
         // its manifest. Keep these in step with open-android-dex-tauri/
         // package.json when changing them by hand.
-        versionCode 337
-        versionName "0.3.37"
-
-        // armeabi-v7a is here for the desktop, not for Linux or Docker. Plenty
-        // of phones run 32-bit Android on a 64-bit chip (Galaxy A13, Redmi 9A,
-        // most Android Go builds), and an APK with native code for none of a
-        // phone's ABIs is refused outright — INSTALL_FAILED_NO_MATCHING_ABIS —
-        // which took the whole desktop away from phones the README promises
-        // ("Any Android 8.0 or newer"). The only armeabi-v7a library is
-        // WebRTC's, from the AAR below; the hand-shipped jniLibs (proot, QEMU)
-        // stay 64-bit only, and Linux.abiSupported / Docker.abiSupported keep
-        // those two features out of sight on a 32-bit install. A 64-bit phone
-        // still installs as arm64-v8a. x86 (32-bit) stays out: no phone worth
-        // the ~16 MB runs it.
-        ndk {
-            abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64'
-        }
+        versionCode 338
+        versionName "0.3.38"
     }
 
     // The debug key is checked in on purpose. Left to itself, the Android
@@ -117,19 +102,6 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    // The Linux feature ships proot (+ its two loaders) as jniLibs. proot must
-    // be a REAL FILE in the app's nativeLibraryDir so it can be exec'd (the one
-    // place an app targeting SDK 35 may keep an executable — W^X-exempt) and so
-    // its loaders resolve by absolute path. Legacy packaging extracts the .so
-    // files at install instead of running them mapped from the APK; without it
-    // nativeLibraryDir is empty and proot cannot launch. Pairs with
-    // android:extractNativeLibs="true" in the manifest.
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-        }
-    }
-
     // Unit tests run on the computer under Robolectric (./gradlew :app:testDebugUnitTest):
     // the desktop's own windows are built for real at a desktop's size, with the app's
     // resources. Test-only: nothing here goes into the APK.
@@ -143,24 +115,9 @@ android {
     }
 }
 
-// The ONLY third-party dependency in this APK, and it is here because the
-// alternative is writing ICE, DTLS-SRTP and SCTP by hand. Everything else in
-// the launcher is platform API on purpose; WebRTC is the one problem the
-// platform does not solve and nobody should solve twice.
-//
-// webrtc-sdk's build rather than the abandoned org.webrtc:google-webrtc: that
-// one stopped at M92 in 2021 and does not build against a modern NDK. The
-// unprefixed artifact keeps the `org.webrtc` package, which is what every
-// piece of WebRTC documentation is written against; `android-prefixed` exists
-// to avoid clashing with another WebRTC in the same process, and there is no
-// other one here.
-//
-// Size: ~12 MB of native code per ABI, which the abiFilters above hold to the
-// three this APK ships. That is the price of reaching a phone that has no
-// inbound route at all — see doc/web-viewer.md.
+// Pure-Java universal APK: no third-party runtime dependencies or native libs.
+// Heavy Linux/Docker/Remote/WebRTC payloads live in :linuxapp.
 dependencies {
-    implementation 'io.github.webrtc-sdk:android:144.7559.12'
-
     // Tests only (app/src/test): not part of the APK.
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'

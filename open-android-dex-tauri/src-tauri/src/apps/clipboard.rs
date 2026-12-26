@@ -26,10 +26,9 @@ pub fn get(app: &tauri::AppHandle) -> Option<String> {
     app.clipboard().read_text().ok().filter(|t| !t.is_empty())
 }
 
-/// The files on this computer's clipboard — what Explorer's Copy puts there,
-/// or Finder's — as paths. Empty when it holds none: text alone is not a
-/// file, and a paste of it has nothing to send the phone.
-#[cfg(windows)]
+/// The files on this computer's clipboard — what Explorer's Copy puts there —
+/// as paths. Empty when it holds none: text alone is not a file, and a paste
+/// of it has nothing to send the phone.
 pub fn files() -> Vec<std::path::PathBuf> {
     use std::ffi::OsString;
     use std::os::windows::ffi::OsStringExt;
@@ -71,30 +70,6 @@ pub fn files() -> Vec<std::path::PathBuf> {
     paths
 }
 
-#[cfg(target_os = "macos")]
-pub fn files() -> Vec<std::path::PathBuf> {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeFileURL};
-    use objc2_foundation::NSURL;
-
-    objc2::rc::autoreleasepool(|_| {
-        let Some(items) = NSPasteboard::generalPasteboard().pasteboardItems() else { return Vec::new() };
-        items
-            .iter()
-            .filter_map(|item| {
-                // Finder hands over references (file:///.file/id=…), made paths again here.
-                let url = item.stringForType(unsafe { NSPasteboardTypeFileURL })?;
-                let path = NSURL::URLWithString(&url)?.filePathURL()?.path()?;
-                Some(std::path::PathBuf::from(path.to_string()))
-            })
-            .collect()
-    })
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn files() -> Vec<std::path::PathBuf> {
-    Vec::new()
-}
-
 /// More text than this is not sent as it is copied: the phone takes its
 /// clipboard in one binder call, and a whole document is not a clip. A paste
 /// into a window still takes it.
@@ -103,7 +78,6 @@ pub const MAX_WATCHED: usize = 256 * 1024;
 /// Watch this computer's clipboard for the rest of the run: `changed` hears
 /// each change as it happens — the text copied, or None for what is not to
 /// be handed over (marked private, too long, or not text at all).
-#[cfg(windows)]
 pub fn watch(changed: impl Fn(Option<String>) + Send + 'static) {
     use windows::core::w;
     use windows::Win32::Foundation::HWND;
@@ -259,68 +233,10 @@ unsafe fn text() -> Option<String> {
     }
 }
 
-/// The Mac's clipboard's count of changes when files from the phone were put
-/// there: that change is the phone's own, not one to hand back to it.
-#[cfg(target_os = "macos")]
-static OWN_CHANGE: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(-1);
-
-/// Files the phone copied, on the Mac's clipboard: each as a file, which
-/// Finder pastes — and a single picture as the picture too, in the same
-/// item, which a document, a message or a mail takes instead.
-#[cfg(target_os = "macos")]
-pub fn set_files(paths: &[std::path::PathBuf]) -> Result<(), String> {
-    use objc2::rc::Retained;
-    use objc2::runtime::ProtocolObject;
-    use objc2_app_kit::{NSPasteboard, NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardWriting};
-    use objc2_foundation::{NSArray, NSData, NSString, NSURL};
-
-    objc2::rc::autoreleasepool(|_| {
-        let board = NSPasteboard::generalPasteboard();
-        let mut items: Vec<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = Vec::new();
-        for p in paths {
-            let url = NSURL::fileURLWithPath(&NSString::from_str(&p.to_string_lossy()));
-            let item = NSPasteboardItem::new();
-            let Some(text) = url.absoluteString() else { continue };
-            item.setString_forType(&text, unsafe { NSPasteboardTypeFileURL });
-            if let (1, Some(uti)) = (paths.len(), picture_type(p)) {
-                if let Ok(bytes) = std::fs::read(p) {
-                    item.setData_forType(&NSData::with_bytes(&bytes), &NSString::from_str(uti));
-                }
-            }
-            items.push(ProtocolObject::from_retained(item));
-        }
-        if items.is_empty() {
-            return Err("no files".into());
-        }
-        board.clearContents();
-        if !board.writeObjects(&NSArray::from_retained_slice(&items)) {
-            return Err("the pasteboard refused them".into());
-        }
-        OWN_CHANGE.store(board.changeCount(), std::sync::atomic::Ordering::SeqCst);
-        Ok(())
-    })
-}
-
-/// A picture's type, by its extension, for those a Mac's apps paste as pictures.
-#[cfg(target_os = "macos")]
-fn picture_type(p: &std::path::Path) -> Option<&'static str> {
-    let ext = p.extension()?.to_string_lossy().to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "jpg" | "jpeg" => "public.jpeg",
-        "png" => "public.png",
-        "heic" | "heif" => "public.heic",
-        "gif" => "com.compuserve.gif",
-        "tif" | "tiff" => "public.tiff",
-        "webp" => "org.webmproject.webp",
-        _ => return None,
-    })
-}
-
 /// Files the phone copied, on Windows' clipboard: the shell's own data
 /// object for them — what Explorer itself puts there for a copy, so a paste
 /// in Explorer, or into any app that takes files, is the files. Flushed, so
 /// the clipboard holds them itself and no thread of ours must answer for it.
-#[cfg(windows)]
 pub fn set_files(paths: &[std::path::PathBuf]) -> Result<(), String> {
     use windows::Win32::System::Ole::{OleFlushClipboard, OleInitialize, OleSetClipboard, OleUninitialize};
     let paths = paths.to_vec();
@@ -407,49 +323,3 @@ pub(super) unsafe fn shell_data_object(
         made
     }
 }
-
-/// A Mac says nothing when its clipboard changes; its count of changes is
-/// asked twice a second instead, which costs nothing it would notice.
-#[cfg(target_os = "macos")]
-pub fn watch(changed: impl Fn(Option<String>) + Send + 'static) {
-    use objc2_app_kit::{NSPasteboard, NSPasteboardTypeString};
-
-    let _ = std::thread::Builder::new().name("apps-clipboard".into()).spawn(move || {
-        let mut seen = objc2::rc::autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount());
-        loop {
-            std::thread::sleep(std::time::Duration::from_millis(500));
-            // Some(the change), whose text is None when it is not to be handed over.
-            let change = objc2::rc::autoreleasepool(|_| {
-                let board = NSPasteboard::generalPasteboard();
-                let now = board.changeCount();
-                if now == seen {
-                    return None;
-                }
-                seen = now;
-                // Files the phone copied, put there by this app: nothing to hand back.
-                if now == OWN_CHANGE.load(std::sync::atomic::Ordering::SeqCst) {
-                    return None;
-                }
-                // What 1Password and its kind mark concealed or passing
-                // (nspasteboard.org): not for other devices, nor histories.
-                let private = board.types().is_some_and(|types| {
-                    types.iter().any(|t| {
-                        let t = t.to_string();
-                        t == "org.nspasteboard.ConcealedType" || t == "org.nspasteboard.TransientType"
-                    })
-                });
-                if private {
-                    return Some(None);
-                }
-                Some(board.stringForType(unsafe { NSPasteboardTypeString }).map(|s| s.to_string()))
-            });
-            if let Some(text) = change {
-                changed(text.filter(|t| !t.is_empty() && t.len() <= MAX_WATCHED));
-            }
-        }
-    });
-}
-
-/// A Linux computer's app windows are scrcpy's, which carries the clipboard itself.
-#[cfg(not(any(windows, target_os = "macos")))]
-pub fn watch(_changed: impl Fn(Option<String>) + Send + 'static) {}

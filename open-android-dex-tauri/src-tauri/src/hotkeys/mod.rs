@@ -40,9 +40,7 @@ use tauri::AppHandle;
 
 use crate::scrcpy::Shared;
 
-#[cfg_attr(windows, path = "windows.rs")]
-#[cfg_attr(target_os = "macos", path = "macos.rs")]
-#[cfg_attr(not(any(windows, target_os = "macos")), path = "unsupported.rs")]
+#[path = "windows.rs"]
 mod backend;
 
 /// What a key asked the worker to do.

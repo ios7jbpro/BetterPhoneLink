@@ -1,4 +1,4 @@
-import type { Battery, DeviceInfo, PmosPhone } from "../../lib/types";
+import type { Battery, DeviceInfo } from "../../lib/types";
 import { Icon } from "../../ui/Icon";
 import { Menu, MenuItem } from "../../ui/kit";
 import { BatteryBadge, batteryTitle } from "../battery/BatteryBadge";
@@ -6,8 +6,7 @@ import { deviceName, readyPhones, routeName, samePhone } from "./model";
 
 /**
  * The phone in use, in the titlebar, with its battery: the one the Desktop page
- * offers to open and the Apps and Photos pages show (App's readyDevice), or the
- * postmarketOS phone on the cable, whose apps the Apps page then shows. With a
+ * offers to open and the Apps and Photos pages show (App's readyDevice). With a
  * choice, two phones or more, it is a menu — every phone in it with its own
  * battery — and on every page, so the one in front always says which phone it
  * is about. With one phone it is only the phone's name and battery.
@@ -16,31 +15,23 @@ export function PhoneSwitcher({
   devices,
   current,
   onChoose,
-  pmos,
-  pmosChosen,
-  onChoosePmos,
   batteries,
 }: {
   devices: DeviceInfo[];
-  /** The Android phone in use; none while the postmarketOS phone is. */
+  /** The Android phone in use. */
   current?: DeviceInfo;
   onChoose: (d: DeviceInfo) => void;
-  /** The postmarketOS phone on the cable, when it can be used: signed in to, its SSH answering. */
-  pmos?: PmosPhone;
-  pmosChosen: boolean;
-  onChoosePmos: () => void;
   /** Each phone's battery, by the serial it is listed under. */
   batteries: Record<string, Battery>;
 }) {
   const phones = readyPhones(devices);
-  const pmosName = pmos?.name || "postmarketOS phone";
-  const name = pmosChosen ? pmosName : current ? deviceName(current) : "";
+  const name = current ? deviceName(current) : "";
   if (!name) return null;
   // The phone in use as readyPhones lists it: the same phone on the cable and on Wi-Fi is one.
-  const listed = !pmosChosen && current ? phones.find((p) => samePhone(p, current)) : undefined;
+  const listed = current ? phones.find((p) => samePhone(p, current)) : undefined;
   const battery = listed ? batteries[listed.serial] : undefined;
 
-  if (phones.length + (pmos ? 1 : 0) < 2) {
+  if (phones.length < 2) {
     return (
       <div className="phone-pill" title={battery ? `${name} · ${batteryTitle(battery)}` : name}>
         <Icon name="phone" size={14} className="shrink-0" />
@@ -81,7 +72,7 @@ export function PhoneSwitcher({
               icon="phone"
               aside={<BatteryBadge battery={batteries[d.serial]} />}
               hint={routeName(d)}
-              checked={!pmosChosen && !!current && samePhone(d, current)}
+              checked={!!current && samePhone(d, current)}
               onSelect={() => {
                 close();
                 onChoose(d);
@@ -90,19 +81,6 @@ export function PhoneSwitcher({
               {deviceName(d)}
             </MenuItem>
           ))}
-          {pmos && (
-            <MenuItem
-              icon="phone"
-              hint="postmarketOS"
-              checked={pmosChosen}
-              onSelect={() => {
-                close();
-                onChoosePmos();
-              }}
-            >
-              {pmosName}
-            </MenuItem>
-          )}
         </>
       )}
     </Menu>

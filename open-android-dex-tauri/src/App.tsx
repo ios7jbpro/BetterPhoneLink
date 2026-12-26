@@ -6,7 +6,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { error as logError, info as logInfo, warn as logWarn } from "@tauri-apps/plugin-log";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AppsPanel, Centered, opensAppsOnConnect } from "./features/apps/AppsPanel";
+import { AppsPanel, opensAppsOnConnect } from "./features/apps/AppsPanel";
 import { ClosePrompt } from "./features/close/ClosePrompt";
 import { DesktopPage, type Method } from "./features/desktop/DesktopPage";
 import { PhoneSwitcher } from "./features/desktop/PhoneSwitcher";
@@ -24,15 +24,11 @@ import {
 import { useSessions } from "./features/mirror/useSessions";
 import { NotificationsBell } from "./features/notifications/NotificationsBell";
 import { PhotosPanel } from "./features/photos/PhotosPanel";
-import { PmosApps } from "./features/pmos/PmosApps";
-import { usePmos } from "./features/pmos/usePmos";
-import { RemotePanel } from "./features/remote/RemotePanel";
 import { WirelessPanel } from "./features/wireless/WirelessPanel";
 import { ContextMenu, type ContextAction } from "./ui/ContextMenu";
 import { Icon } from "./ui/Icon";
 import { Menu, MenuItem, Toast, useToast } from "./ui/kit";
 import { TitleBar, type Tab } from "./ui/TitleBar";
-import { IS_WINDOWS } from "./lib/host";
 import type {
   AutostartState,
   DeviceInfo,
@@ -485,10 +481,6 @@ export default function App() {
         setTab("apps");
         return;
       }
-      if (!IS_WINDOWS) {
-        launch(ready);
-        return;
-      }
     }
     if (current.kind === "boot" && scannedOnce.current && (ready || reconnectDone)) {
       setPhase({ kind: "connect" });
@@ -674,6 +666,7 @@ export default function App() {
 
   // ── Help ──
   const [diagBusy, setDiagBusy] = useState(false);
+  const [linuxBusy, setLinuxBusy] = useState(false);
   /**
    * Starting with the computer (autostart.rs). `null` while it is being read:
    * the menu draws nothing rather than a switch of the wrong position. Read
@@ -824,17 +817,8 @@ export default function App() {
       .catch((e) => say("Couldn't reach the desktop", "bad", String(e)));
   }, [say]);
 
-  /** A postmarketOS phone on the cable: its own flow, which waits while an Android desktop opens or is open. */
-  const pmos = usePmos(phase.kind === "launching" || phase.kind === "ready");
-  /** The postmarketOS phone, when it can be the one in use: signed in to, its SSH answering. */
-  const pmosPhone = pmos.phone?.ssh && pmos.phone.paired && pmos.phone.id ? pmos.phone : undefined;
-  /** It is the one in use (the titlebar's switcher): its apps on the Apps page, its desktop on the Desktop page. */
-  const pmosChosen = !!pmosPhone && preferred === `pmos:${pmosPhone.id}`;
-
-  /** The Android phone in use: the one asked for, unless the postmarketOS phone is chosen. */
-  const readyDevice = pmosChosen
-    ? undefined
-    : desktopDevice(devices, preferred, movedToWifi.current);
+  /** The Android phone in use: the one asked for, or the cable/first ready phone. */
+  const readyDevice = desktopDevice(devices, preferred, movedToWifi.current);
 
   /** Every ready phone's battery, for the titlebar's phone box. */
   const batteries = useBatteries(readyPhones(devices));
@@ -854,30 +838,62 @@ export default function App() {
         : p,
     );
   };
-  /** The postmarketOS phone chosen in the titlebar: as choosePhone, an Android phone's screens give way to it. */
-  const choosePmos = () => {
-    if (!pmosPhone) return;
-    prefer(`pmos:${pmosPhone.id}`);
-    setPhase((p) => (p.kind === "ended" || (p.kind === "connect" && p.error) ? { kind: "connect" } : p));
-  };
   /** The stream dropped and scrcpy is bringing it back by itself. */
   const stalled =
     phase.kind === "ready" && sessions[`${phase.device.serial}|desktop`]?.status === "reconnecting";
 
   // ── Files dropped on this window, or pasted in it: into the phone's Downloads ──
   // The phone the page in front shows: the Desktop page's (its desktop's, else
-  // the one it offers to open), the Apps page's, or the Linux page's on the
-  // cable (RemotePanel) — so with two phones they never go to the one out of
-  // sight. Reachable now, or none. A drop on one of its apps' windows goes to
-  // that app instead (apps/drops.rs).
+  // the one it offers to open), the Apps page's, or the Photos page's — so with
+  // two phones they never go to the one out of sight. Reachable now, or none. A
+  // drop on one of its apps' windows goes to that app instead (apps/drops.rs).
   const shownPhone =
     tab === "desktop"
       ? "device" in phase
         ? phase.device
         : readyDevice
-      : tab === "apps" || tab === "photos"
-        ? readyDevice
-        : devices.find((d) => d.state === "device");
+      : readyDevice;
+
+  const installLinuxOnPhone = useCallback(async () => {
+    if (!readyDevice || linuxBusy) return;
+    const serial = readyDevice.serial;
+    setLinuxBusy(true);
+    say("Checking latest Linux release…", "info");
+    let lastStage = "checking";
+    const unlisten = await listen<{
+      serial: string;
+      stage: string;
+      tag?: string | null;
+      downloaded: number;
+      total: number;
+    }>("linux-app:progress", ({ payload }) => {
+      if (payload.serial !== serial) return;
+      if (payload.stage === "downloading" && lastStage !== "downloading") {
+        lastStage = "downloading";
+        say(`Downloading Linux ${payload.tag ?? ""}…`.trim(), "info");
+      } else if (payload.stage === "installing" && lastStage !== "installing") {
+        lastStage = "installing";
+        say(`Installing Linux ${payload.tag ?? ""} on ${deviceName(readyDevice)}…`.trim(), "info");
+      }
+    });
+    try {
+      const res = await invoke<{ tag: string; pkg: string; cached: boolean; size: number }>(
+        "linux_app_install",
+        { serial },
+      );
+      say(
+        `Linux ${res.tag} installed on ${deviceName(readyDevice)}`,
+        "ok",
+        res.cached ? "Installed from local cache." : undefined,
+      );
+    } catch (e) {
+      logError(`linux app install failed: ${String(e)}`);
+      say("Couldn't install Linux on phone", "bad", String(e));
+    } finally {
+      unlisten();
+      setLinuxBusy(false);
+    }
+  }, [readyDevice, linuxBusy, say]);
   const dropPhone = devices.find((d) => d.state === "device" && d.serial === shownPhone?.serial);
   const dropPhoneRef = useRef(dropPhone);
   dropPhoneRef.current = dropPhone;
@@ -978,6 +994,13 @@ export default function App() {
             <MenuItem icon="activity" disabled={diagBusy} onSelect={pick(collectDiagnostics)}>
               {diagBusy ? "Creating report…" : "Create a diagnostics report"}
             </MenuItem>
+            <MenuItem
+              icon="terminal"
+              disabled={!readyDevice || linuxBusy}
+              onSelect={pick(installLinuxOnPhone)}
+            >
+              {linuxBusy ? "Installing Linux…" : "Install / Update Linux on phone"}
+            </MenuItem>
             {autostart?.supported && (
               <MenuItem icon="power" checked={autostart.on} onSelect={pick(toggleAutostart)}>
                 Start with the computer
@@ -1034,14 +1057,11 @@ export default function App() {
             devices={devices}
             current={readyDevice}
             onChoose={choosePhone}
-            pmos={pmosPhone}
-            pmosChosen={pmosChosen}
-            onChoosePmos={choosePmos}
             batteries={batteries}
           />
         }
         notifications={<NotificationsBell />}
-        desktopBusy={phase.kind === "launching" || switching || pmos.session.kind === "launching"}
+        desktopBusy={phase.kind === "launching" || switching}
       />
       <main className="relative min-h-0 flex-1 overflow-y-auto">
         <div key={tab} className="fade-in min-h-full">
@@ -1059,7 +1079,6 @@ export default function App() {
               method={method}
               onMethod={setMethod}
               wireless={<WirelessPanel devices={devices} onConnected={onWirelessConnected} />}
-              pmos={pmos}
               actions={{
                 launch: (d) => launch(d),
                 retry,
@@ -1081,29 +1100,15 @@ export default function App() {
               }}
             />
           ) : tab === "apps" ? (
-            pmosChosen && pmosPhone ? (
-              <PmosApps key={pmosPhone.id} phone={pmosPhone} say={say} />
-            ) : (
-              <AppsPanel
-                key={readyDevice?.serial ?? ""}
-                device={readyDevice}
-                phoneDisplayOpen={!!sessions[`${readyDevice?.hardwareSerial ?? readyDevice?.serial}|phone-display`]}
-                virtualDesktopOpen={!!sessions[`${readyDevice?.hardwareSerial ?? readyDevice?.serial}|virtual-desktop`]}
-                say={say}
-              />
-            )
-          ) : tab === "photos" ? (
-            pmosChosen ? (
-              <div className="flex min-h-full flex-col">
-                <Centered icon="phone" title="Photos come from an Android phone">
-                  Choose an Android phone at the top of this window to see its photos here.
-                </Centered>
-              </div>
-            ) : (
-              <PhotosPanel key={readyDevice?.serial ?? ""} device={readyDevice} say={say} />
-            )
+            <AppsPanel
+              key={readyDevice?.serial ?? ""}
+              device={readyDevice}
+              phoneDisplayOpen={!!sessions[`${readyDevice?.hardwareSerial ?? readyDevice?.serial}|phone-display`]}
+              virtualDesktopOpen={!!sessions[`${readyDevice?.hardwareSerial ?? readyDevice?.serial}|virtual-desktop`]}
+              say={say}
+            />
           ) : (
-            <RemotePanel devices={devices} />
+            <PhotosPanel key={readyDevice?.serial ?? ""} device={readyDevice} say={say} />
           )}
         </div>
       </main>

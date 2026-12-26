@@ -34,7 +34,7 @@ import javax.net.ssl.TrustManagerFactory;
  *   javac -nowarn -d &lt;classes&gt; openandroiddex-launcher/app/src/main/java/com/ccrstech/openandroiddex/launcher/{LinuxBrowser,
  *       LinuxBrowserCert,LinuxBrowserServer,LinuxStreamSocket,LinuxStreamAudio,LinuxAudioLag,LinuxFiles,LinuxStreamRate}.java
  *       test/linux-browser/DexLog.java test/linux-browser/LinkCheck.java
- *   java -cp &lt;classes&gt; com.ccrstech.openandroiddex.launcher.LinkCheck openandroiddex-launcher/app/src/main/assets/linux/browser
+ *   java -cp &lt;classes&gt; com.ccrstech.openandroiddex.launcher.LinkCheck openandroiddex-launcher/linuxapp/src/main/assets/linux/browser
  * </pre>
  * Prints a line per check, "LINK passed=&lt;n&gt; failed=&lt;n&gt;" last, and exits 1
  * on any failure. Nothing leaves this computer.
@@ -118,7 +118,7 @@ final class LinkCheck {
     }
 
     public static void main(String[] args) throws Exception {
-        File assets = new File(args.length > 0 ? args[0] : "openandroiddex-launcher/app/src/main/assets/linux/browser");
+        File assets = new File(args.length > 0 ? args[0] : "openandroiddex-launcher/linuxapp/src/main/assets/linux/browser");
         File dir = Files.createTempDirectory("oadx-link-").toFile();
         // Everything the door logs, kept, to look for a secret in it afterwards.
         ByteArrayOutputStream log = new ByteArrayOutputStream();

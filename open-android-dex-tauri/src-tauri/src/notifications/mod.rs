@@ -24,13 +24,9 @@
 //! - `banners`: Windows pops one banner of this app's at a time; the rest wait.
 
 mod toast;
-
-#[cfg_attr(not(windows), allow(dead_code))]
 mod banners;
 
-#[cfg_attr(windows, path = "windows.rs")]
-#[cfg_attr(target_os = "macos", path = "macos.rs")]
-#[cfg_attr(not(any(windows, target_os = "macos")), path = "unsupported.rs")]
+#[path = "windows.rs"]
 mod native;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -50,7 +46,7 @@ use toast::{Act, Button, From, Kind, Reply, Style, Toast};
 use native::Click;
 
 /// What this computer is called in a sentence: the page's word (lib/host.ts).
-const THIS_COMPUTER: &str = if cfg!(target_os = "macos") { "this Mac" } else { "this PC" };
+const THIS_COMPUTER: &str = "this PC";
 /// How often the keeper looks at the attached phones, when nothing wakes it sooner.
 const KEEP_EVERY: Duration = Duration::from_secs(3);
 /// A phone whose server would not start, or that would not listen, is tried
@@ -634,16 +630,6 @@ fn introduce_once(app: &AppHandle) {
     introduction(&phone);
 }
 
-/// What the system allows changed (a Mac's answer to its question): the
-/// panel says so, and the introduction waits no longer.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn system_changed() {
-    if let Some(app) = APP.get() {
-        introduce_once(app);
-        emit_state(app);
-    }
-}
-
 /// Everything the phone has now, none of it news: what this computer shows is
 /// made to agree — a toast whose notification has gone meanwhile goes too.
 /// It is word that the phone listens, too, if its answer to being asked went
@@ -1171,7 +1157,7 @@ fn introduction(phone: &str) {
 fn test_arrived(phone: &str, item: &Item) {
     let name = phone_name(phone);
     let id = toast::id_for(phone, &item.key);
-    let off = if cfg!(target_os = "macos") { "or turn its app off under Options" } else { "or right-click it to turn its app off" };
+    let off = "or right-click it to turn its app off";
     note(
         &id,
         None,
@@ -1333,7 +1319,6 @@ fn open(app: &AppHandle, s: &Shown, server: Option<Arc<host::Server>>) {
         let _ = crate::scrcpy::focus_session(app.clone(), session);
         return;
     }
-    #[cfg(any(windows, target_os = "macos"))]
     {
         let pkg = &s.item.pkg;
         let devices = crate::adb::recent_devices(app, Duration::from_secs(3));

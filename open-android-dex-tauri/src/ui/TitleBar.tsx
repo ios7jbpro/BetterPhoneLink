@@ -1,19 +1,15 @@
 import type { ReactNode } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { IS_MAC, TITLEBAR_LEAD } from "../lib/host";
-import { Icon } from "./Icon";
+import { Icon, type IconName } from "./Icon";
 import { Segmented } from "./kit";
 
-export type Tab = "desktop" | "apps" | "linux" | "photos";
+export type Tab = "desktop" | "apps" | "photos";
 
 /**
  * The window's top strip: the app's name, the switch between the things it
  * does, and the help menu.
  *
- * The caption buttons are ours on Windows and Linux and the system's on macOS,
- * where `titleBarStyle: "Overlay"` floats the real traffic lights over this
- * strip — so the name is padded clear of them and no second set of controls is
- * drawn. `deep` walks into the children, which keeps the whole band draggable;
+ * `deep` walks into the children, which keeps the whole band draggable;
  * buttons still short-circuit the walk, so everything in it stays clickable.
  */
 export function TitleBar({
@@ -35,9 +31,14 @@ export function TitleBar({
   desktopBusy?: boolean;
 }) {
   const win = getCurrentWindow();
+  const options: { value: Tab; label: string; icon: IconName; busy?: boolean }[] = [
+    { value: "desktop", label: "Desktop", icon: "laptop", busy: desktopBusy && tab !== "desktop" },
+    { value: "apps", label: "Apps", icon: "apps" },
+    { value: "photos", label: "Photos", icon: "image" },
+  ];
   return (
     <header data-tauri-drag-region="deep" className="titlebar">
-      <div className={`pointer-events-none flex min-w-0 flex-1 items-center gap-2 ${TITLEBAR_LEAD}`}>
+      <div className="pointer-events-none flex min-w-0 flex-1 items-center gap-2 pl-3">
         <img src="/logo.svg" alt="" width={16} height={16} className="shrink-0" draggable={false} />
         <span className="titlebar-name truncate">BetterPhoneLink</span>
         {phone && <div className="pointer-events-auto flex min-w-0">{phone}</div>}
@@ -47,26 +48,19 @@ export function TitleBar({
         className="segmented-nav"
         value={tab}
         onChange={onTab}
-        options={[
-          { value: "desktop", label: "Desktop", icon: "laptop", busy: desktopBusy && tab !== "desktop" },
-          { value: "apps", label: "Apps", icon: "apps" },
-          { value: "linux", label: "Linux", icon: "terminal" },
-          { value: "photos", label: "Photos", icon: "image" },
-        ]}
+        options={options}
       />
-      <div className={`flex flex-1 items-center justify-end gap-1 ${IS_MAC ? "pr-2.5" : ""}`}>
+      <div className="flex flex-1 items-center justify-end gap-1">
         {notifications}
         {menu}
-        {!IS_MAC && (
-          <div className="ml-1 flex self-stretch">
-            <button className="caption-btn" onClick={() => win.minimize()} title="Minimize" aria-label="Minimize">
-              <Icon name="minus" size={14} strokeWidth={1.3} />
-            </button>
-            <button className="caption-btn close" onClick={() => win.close()} title="Close" aria-label="Close">
-              <Icon name="x" size={14} strokeWidth={1.3} />
-            </button>
-          </div>
-        )}
+        <div className="ml-1 flex self-stretch">
+          <button className="caption-btn" onClick={() => win.minimize()} title="Minimize" aria-label="Minimize">
+            <Icon name="minus" size={14} strokeWidth={1.3} />
+          </button>
+          <button className="caption-btn close" onClick={() => win.close()} title="Close" aria-label="Close">
+            <Icon name="x" size={14} strokeWidth={1.3} />
+          </button>
+        </div>
       </div>
     </header>
   );

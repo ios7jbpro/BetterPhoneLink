@@ -51,10 +51,10 @@ function check(name, ok, detail) {
 
 console.log("the scripts");
 const pairs = [
-  ["openandroiddex-linux/linux-app.sh", "openandroiddex-launcher/app/src/main/assets/linux/linux-app.sh"],
-  ["openandroiddex-linux/guest/oadx-run", "openandroiddex-launcher/app/src/main/assets/linux/guest/oadx-run"],
-  ["openandroiddex-linux/guest/oadx-apps-menu", "openandroiddex-launcher/app/src/main/assets/linux/guest/oadx-apps-menu"],
-  ["openandroiddex-linux/guest/oadx-apps-dbus.conf", "openandroiddex-launcher/app/src/main/assets/linux/guest/oadx-apps-dbus.conf"],
+  ["openandroiddex-linux/linux-app.sh", "openandroiddex-launcher/linuxapp/src/main/assets/linux/linux-app.sh"],
+  ["openandroiddex-linux/guest/oadx-run", "openandroiddex-launcher/linuxapp/src/main/assets/linux/guest/oadx-run"],
+  ["openandroiddex-linux/guest/oadx-apps-menu", "openandroiddex-launcher/linuxapp/src/main/assets/linux/guest/oadx-apps-menu"],
+  ["openandroiddex-linux/guest/oadx-apps-dbus.conf", "openandroiddex-launcher/linuxapp/src/main/assets/linux/guest/oadx-apps-dbus.conf"],
 ];
 for (const [src, asset] of pairs) {
   const a = fs.readFileSync(path.join(ROOT, src));
@@ -64,9 +64,9 @@ for (const [src, asset] of pairs) {
 }
 for (const f of [
   "openandroiddex-linux/linux-rt.sh",
-  "openandroiddex-launcher/app/src/main/assets/linux/linux-rt.sh",
+  "openandroiddex-launcher/linuxapp/src/main/assets/linux/linux-rt.sh",
   "openandroiddex-linux/linux-win.sh",
-  "openandroiddex-launcher/app/src/main/assets/linux/linux-win.sh",
+  "openandroiddex-launcher/linuxapp/src/main/assets/linux/linux-win.sh",
 ]) {
   const s = fs.readFileSync(path.join(ROOT, f), "utf8");
   const start = s.indexOf("SESSION='");

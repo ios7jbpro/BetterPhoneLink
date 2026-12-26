@@ -6,8 +6,7 @@ fn main() {
     // own test binary did not start (STATUS_ENTRYPOINT_NOT_FOUND) unless a
     // manifest file was put beside it by hand. tauri-build is told to leave its
     // copy out, so the app still has one manifest, the same one.
-    let target = |key: &str| std::env::var(key).unwrap_or_default();
-    if target("CARGO_CFG_TARGET_OS") == "windows" && target("CARGO_CFG_TARGET_ENV") == "msvc" {
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
         println!("cargo:rustc-link-arg=/MANIFEST:EMBED");
         println!("cargo:rustc-link-arg=/MANIFESTUAC:NO");
         println!(

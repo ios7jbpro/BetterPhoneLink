@@ -776,6 +776,11 @@ final class Linux {
         return rootfsUrl() != null;
     }
 
+    /** True when this build ships proot for this device's ABI. */
+    static boolean available(Context ctx) {
+        return abiSupported() && nativeDir(ctx) != null && prootBin(ctx).exists();
+    }
+
     /** Ubuntu 24.04 base tarball URL for this device, or null if unsupported. */
     static String rootfsUrl() {
         switch (primaryAbi()) {

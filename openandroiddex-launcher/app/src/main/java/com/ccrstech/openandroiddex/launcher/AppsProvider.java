@@ -139,10 +139,9 @@ public class AppsProvider extends ContentProvider {
                 b.putString("json", out.toString());
                 return b;
             }
-            LinuxWindows windows = LinuxWindows.get(ctx);
             switch (method == null ? "" : method) {
                 case "linux.apps": {
-                    boolean supported = Linux.abiSupported();
+                    boolean supported = Linux.available(ctx);
                     boolean installed = supported && Linux.isInstalled(ctx);
                     out.put("supported", supported).put("installed", installed);
                     if (installed) {
@@ -151,6 +150,7 @@ public class AppsProvider extends ContentProvider {
                     }
                     JSONArray list = new JSONArray();
                     if (installed) {
+                        LinuxWindows windows = LinuxWindows.get(ctx);
                         CountDownLatch done = new CountDownLatch(1);
                         windows.loadApps(done::countDown);
                         done.await(LIST_WAIT_S, TimeUnit.SECONDS);
@@ -163,6 +163,8 @@ public class AppsProvider extends ContentProvider {
                     break;
                 }
                 case "linux.icon": {
+                    if (!Linux.available(ctx)) break;
+                    LinuxWindows windows = LinuxWindows.get(ctx);
                     LinuxApps.App a = find(windows, in.optString("id"));
                     int px = Math.max(16, Math.min(256, in.optInt("px", 96)));
                     Bitmap b = a == null ? null : windows.appIcon(a);
@@ -171,6 +173,11 @@ public class AppsProvider extends ContentProvider {
                     break;
                 }
                 case "linux.run": {
+                    if (!Linux.available(ctx)) {
+                        out.put("ok", false).put("message", "this phone cannot run Linux");
+                        break;
+                    }
+                    LinuxWindows windows = LinuxWindows.get(ctx);
                     LinuxApps.App a = find(windows, in.optString("id"));
                     if (a == null) {
                         out.put("ok", false).put("message", "no Linux app " + in.optString("id"));
@@ -186,12 +193,17 @@ public class AppsProvider extends ContentProvider {
                     break;
                 }
                 case "linux.events": {
+                    if (!Linux.available(ctx)) {
+                        out.put("events", new JSONArray()).put("pc", false);
+                        break;
+                    }
+                    LinuxWindows windows = LinuxWindows.get(ctx);
                     long wait = Math.max(0, Math.min(EVENTS_WAIT_MAX_MS, in.optLong("wait", 10_000)));
                     out.put("events", windows.takePcEvents(wait)).put("pc", windows.forPc());
                     break;
                 }
                 case "linux.install": {
-                    if (!Linux.abiSupported()) {
+                    if (!Linux.available(ctx)) {
                         out.put("ok", false).put("message", "this phone cannot run Linux");
                         break;
                     }
@@ -202,8 +214,11 @@ public class AppsProvider extends ContentProvider {
                     break;
                 }
                 case "linux.close": {
-                    int xid = in.optInt("xid");
-                    onMain(() -> windows.closeXid(xid));
+                    if (Linux.available(ctx)) {
+                        LinuxWindows windows = LinuxWindows.get(ctx);
+                        int xid = in.optInt("xid");
+                        onMain(() -> windows.closeXid(xid));
+                    }
                     out.put("ok", true);
                     break;
                 }

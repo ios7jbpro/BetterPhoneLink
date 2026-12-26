@@ -34,9 +34,6 @@
 //! main window, and from then on the run is an ordinary one.
 
 use std::collections::HashMap;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
-use std::path::Path;
-#[cfg(not(target_os = "macos"))]
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -47,14 +44,6 @@ use tauri::{AppHandle, Emitter, Manager};
 
 /// What a pin starts this app with: `--phone-app <phone> <pkg>`.
 pub const ARG: &str = "--phone-app";
-
-/// The scheme of the URL a Mac's pinned app opens this app with,
-/// `betterphonelink://app/<phone>/<pkg>` — declared in Info.plist.
-pub const SCHEME: &str = "betterphonelink";
-
-/// This app's identifier (tauri.conf.json): a pinned app's own names begin with it.
-#[cfg_attr(windows, allow(dead_code))]
-const OURS: &str = "com.betterphonelink";
 
 /// The window whose showing makes a run an ordinary one.
 const MAIN: &str = "main";
@@ -94,41 +83,13 @@ impl Pin {
         })
     }
 
-    /// The pin a command line asks for: `--phone-app <phone> <pkg>`. Never a
-    /// URL: those come from a Mac's Dock apps alone, through LaunchServices,
-    /// and open those apps alone (`kept`).
+    /// The pin a command line asks for: `--phone-app <phone> <pkg>`.
     pub fn from_args(argv: &[String]) -> Option<Pin> {
         let i = argv.iter().position(|a| a == ARG)?;
         Pin::new(argv.get(i + 1)?, argv.get(i + 2)?)
     }
 
-    /// `betterphonelink://app/<phone>/<pkg>`.
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn from_url(url: &str) -> Option<Pin> {
-        let (scheme, rest) = url.split_once("://")?;
-        if !scheme.eq_ignore_ascii_case(SCHEME) {
-            return None;
-        }
-        let path = rest
-            .strip_prefix("app/")?
-            .split(['?', '#'])
-            .next()?
-            .trim_end_matches('/');
-        let (phone, pkg) = path.split_once('/')?;
-        Pin::new(&unescape(phone)?, &unescape(pkg)?)
-    }
-
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-    pub fn url(&self) -> String {
-        format!(
-            "{SCHEME}://app/{}/{}",
-            escape(&self.phone),
-            escape(&self.pkg)
-        )
-    }
-
     /// What follows the program on a pin's command line.
-    #[cfg_attr(not(windows), allow(dead_code))]
     fn args(&self) -> String {
         format!("{ARG} \"{}\" \"{}\"", self.phone, self.pkg)
     }
@@ -154,40 +115,8 @@ fn is_package(s: &str) -> bool {
         })
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn escape(s: &str) -> String {
-    s.bytes()
-        .map(|b| {
-            if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
-                (b as char).to_string()
-            } else {
-                format!("%{b:02X}")
-            }
-        })
-        .collect()
-}
-
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn unescape(s: &str) -> Option<String> {
-    let bytes = s.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(bytes[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
 /// A command line's arguments as Windows reads a pin's: spaces between
 /// them, quotes around them (a pin's own never hold one).
-#[cfg_attr(not(windows), allow(dead_code))]
 fn split_args(line: &str) -> Vec<String> {
     let mut args = Vec::new();
     let mut arg = String::new();
@@ -216,23 +145,13 @@ fn split_args(line: &str) -> Vec<String> {
     args
 }
 
-/// The file that starts this app, wherever it is this run. An AppImage's own
-/// file rather than the mount it runs from, which goes when it exits.
-#[cfg(not(target_os = "macos"))]
+/// The file that starts this app, wherever it is this run.
 pub fn launcher() -> Option<PathBuf> {
-    #[cfg(target_os = "linux")]
-    if let Some(image) = std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .filter(|p| p.is_file())
-    {
-        return Some(image);
-    }
     std::env::current_exe().ok()
 }
 
 /// How Windows starts `pin`'s app again from its taskbar button: what a phone
 /// app's window gives the taskbar to pin (apps/win).
-#[cfg(windows)]
 pub fn relaunch_command(pin: &Pin) -> Option<String> {
     Some(format!("\"{}\" {}", launcher()?.display(), pin.args()))
 }
@@ -294,32 +213,17 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// This app's own Dock icon, clicked: its main window, if a pin started the
-/// run without it. Shown already, the Dock does what it always does.
-#[cfg(target_os = "macos")]
-pub fn reopened(app: &AppHandle) {
-    let hidden = app
-        .get_webview_window(MAIN)
-        .is_some_and(|w| !w.is_visible().unwrap_or(true));
-    if hidden {
-        show_main(app);
-    }
-}
-
 /// The app is exiting: nothing ends it a second time.
 pub fn exiting() {
     HEADLESS.store(false, Ordering::SeqCst);
 }
 
 /// A phone app's window has gone — `failed`, if it went because its app could
-/// not be shown (scrcpy's, on Linux; a window of this app's says so in
-/// itself). The last one of a run a pin started ends the run, as closing the
-/// app would, and one that failed brings the main window up instead, where
-/// the phone's state is shown. Not while another pinned app is on its way,
-/// and not on a Mac, where the app stays in the Dock and its icon there shows
-/// the main window.
+/// not be shown. The last one of a run a pin started ends the run, as closing
+/// the app would, and one that failed brings the main window up instead, where
+/// the phone's state is shown. Not while another pinned app is on its way.
 pub fn window_gone(app: &AppHandle, failed: bool) {
-    if cfg!(target_os = "macos") || !HEADLESS.load(Ordering::SeqCst) {
+    if !HEADLESS.load(Ordering::SeqCst) {
         return;
     }
     let open = !super::apps_windows().is_empty() || !crate::scrcpy::running(app).1.is_empty();
@@ -538,41 +442,21 @@ pub(crate) fn label_of(app: &AppHandle, pkg: &str) -> String {
 
 /// Whether this run changes the pins, rather than only saying what it would:
 /// not a development build's, whose pins would outlive it, unless asked to.
-#[cfg(not(target_os = "macos"))]
 fn writes() -> bool {
     !cfg!(debug_assertions) || std::env::var_os("OADX_PINS").is_some()
 }
 
 /// Every pin of ours pointed at this copy of the app, off the main thread: a
-/// portable copy moved or replaced, the app installed again elsewhere, an
-/// AppImage mounted somewhere new.
+/// portable copy moved or replaced, or the app installed again elsewhere.
 fn refresh(app: &AppHandle) {
-    #[cfg(windows)]
-    {
-        let app = app.clone();
-        std::thread::spawn(move || heal(&app, None));
-    }
-    #[cfg(target_os = "linux")]
-    if writes() {
-        let app = app.clone();
-        std::thread::spawn(move || refresh_entries(&app));
-    }
-    // A Mac's pinned apps hand their URL to LaunchServices, which finds this
-    // app wherever it is: nothing to point.
-    #[cfg(target_os = "macos")]
-    let _ = app;
+    let app = app.clone();
+    std::thread::spawn(move || heal(&app, None));
 }
 
 /// `pin`'s app has a window here: its pin opens it from this phone from now on.
-#[cfg(any(windows, target_os = "macos"))]
 pub fn opened(app: &AppHandle, pin: &Pin) {
     let (app, pin) = (app.clone(), pin.clone());
-    std::thread::spawn(move || {
-        #[cfg(windows)]
-        heal(&app, Some(&pin));
-        #[cfg(target_os = "macos")]
-        follow_shim(&app, &pin);
-    });
+    std::thread::spawn(move || heal(&app, Some(&pin)));
 }
 
 // ── Windows: the taskbar's shortcuts ──
@@ -841,555 +725,6 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
     plain(a) == plain(b)
 }
 
-// ── Linux: a desktop entry per phone app ──
-
-/// What a phone app's scrcpy window is known by on a Linux desktop — its app id
-/// on Wayland, its WM_CLASS on X11 — and the name of its desktop entry, which is
-/// how a dock matches the two. One per app, as a Windows taskbar button is.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn app_id(pkg: &str) -> String {
-    format!("{OURS}.app.{pkg}")
-}
-
-/// What scrcpy is told for a phone app's window on Linux: its app id, and the
-/// directory its icon is in (`SCRCPY_ICON_DIR`) if this computer has the app's.
-#[cfg(target_os = "linux")]
-pub struct Entry {
-    pub app_id: String,
-    pub icon_dir: Option<PathBuf>,
-}
-
-/// `pin`'s app about to open in scrcpy's window: its desktop entry written, so
-/// a dock shows the window as the app, with its name and icon, and can pin it.
-#[cfg(target_os = "linux")]
-pub fn entry(app: &AppHandle, pin: &Pin, label: &str) -> Entry {
-    let id = app_id(&pin.pkg);
-    let icon_dir = icon_dir(app, pin);
-    let icon = icon_dir.as_ref().map(|d| d.join("scrcpy.png"));
-    // Not by a development build, whose entry would outlive it: its window has
-    // the app id all the same, which an installed copy's entry matches.
-    if !writes() {
-        log::debug!(
-            "pin: {}'s desktop entry not written by a development build (OADX_PINS=1 lets it)",
-            pin.pkg
-        );
-    } else if let Err(e) = write_entry(app, &id, pin, label, icon.as_deref()) {
-        log::warn!("pin: {}'s desktop entry: {e}", pin.pkg);
-    }
-    Entry {
-        app_id: id,
-        icon_dir,
-    }
-}
-
-#[cfg(target_os = "linux")]
-fn entries_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .data_dir()
-        .map_err(|e| e.to_string())?
-        .join("applications");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir)
-}
-
-#[cfg(target_os = "linux")]
-fn write_entry(
-    app: &AppHandle,
-    id: &str,
-    pin: &Pin,
-    label: &str,
-    icon: Option<&Path>,
-) -> Result<(), String> {
-    let exe = launcher().ok_or("no path to this app")?;
-    let path = entries_dir(app)?.join(format!("{id}.desktop"));
-    let had = std::fs::read_to_string(&path).ok();
-    let field = |key: &str| had.as_deref().and_then(|t| desktop::field(t, key));
-    // Opened before its phone named it (a pin, at start): the name it had.
-    let label = field("Name")
-        .filter(|_| label == pin.pkg)
-        .unwrap_or_else(|| label.to_string());
-    let icon = icon
-        .map(Path::to_path_buf)
-        .or_else(|| field("Icon").map(PathBuf::from).filter(|p| p.is_file()));
-    let text = desktop::entry(id, &label, &exe, pin, icon.as_deref());
-    if had.as_deref() != Some(text.as_str()) {
-        std::fs::write(&path, text).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
-/// The app's icon where scrcpy reads a window's icon from: a directory holding
-/// `scrcpy.png`, and `disconnected.png` for a phone that dropped.
-#[cfg(target_os = "linux")]
-fn icon_dir(app: &AppHandle, pin: &Pin) -> Option<PathBuf> {
-    let (_, png) = super::icons::newest(app, &pin.phone, &pin.pkg)?;
-    let dir = app
-        .path()
-        .app_data_dir()
-        .ok()?
-        .join("pinned")
-        .join(&pin.pkg);
-    std::fs::create_dir_all(&dir).ok()?;
-    let icon = dir.join("scrcpy.png");
-    if std::fs::read(&icon).ok().as_deref() != Some(png.as_slice()) {
-        std::fs::write(&icon, &png).ok()?;
-    }
-    let gone = dir.join("disconnected.png");
-    if !gone.is_file() {
-        if let Ok(ours) = crate::adb::resources_dir(app) {
-            let _ = std::fs::copy(ours.join("icon").join("disconnected.png"), &gone);
-        }
-    }
-    Some(dir)
-}
-
-#[cfg(target_os = "linux")]
-fn pinned_label(app: &AppHandle, pkg: &str) -> Option<String> {
-    let text = std::fs::read_to_string(
-        entries_dir(app)
-            .ok()?
-            .join(format!("{}.desktop", app_id(pkg))),
-    )
-    .ok()?;
-    desktop::field(&text, "Name").filter(|name| name != pkg)
-}
-
-/// Each phone app's desktop entry starting this copy of the app.
-#[cfg(target_os = "linux")]
-fn refresh_entries(app: &AppHandle) {
-    let (Some(exe), Ok(dir)) = (launcher(), entries_dir(app)) else {
-        return;
-    };
-    let Ok(read) = std::fs::read_dir(&dir) else {
-        return;
-    };
-    let ours = app_id("");
-    for path in read.filter_map(|e| Some(e.ok()?.path())) {
-        let named = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .is_some_and(|n| n.starts_with(&ours) && n.ends_with(".desktop"));
-        let Some(text) = named.then(|| std::fs::read_to_string(&path).ok()).flatten() else {
-            continue;
-        };
-        let field = |key: &str| desktop::field(&text, key);
-        let Some(pin) = field(desktop::PHONE)
-            .zip(field(desktop::PACKAGE))
-            .and_then(|(phone, pkg)| Pin::new(&phone, &pkg))
-        else {
-            continue;
-        };
-        let label = field("Name").unwrap_or_else(|| pin.pkg.clone());
-        let fresh = desktop::entry(
-            &app_id(&pin.pkg),
-            &label,
-            &exe,
-            &pin,
-            field("Icon").map(PathBuf::from).as_deref(),
-        );
-        if fresh != text && std::fs::write(&path, fresh).is_ok() {
-            log::info!("pin: {label}'s desktop entry starts {} now", exe.display());
-        }
-    }
-}
-
-/// Desktop entries as the freedesktop.org specification writes them.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-mod desktop {
-    use super::{Pin, ARG};
-    use std::path::Path;
-
-    /// The keys an entry of ours names its phone app by.
-    pub const PHONE: &str = "X-BetterPhoneLink-Phone";
-    pub const PACKAGE: &str = "X-BetterPhoneLink-Package";
-
-    /// `pin`'s entry: `id` is the window's app id, which a dock matches it by
-    /// (`StartupWMClass` on X11, the file's name on Wayland). Out of the app
-    /// menus — it is the window's, and the Apps page lists what the phone has —
-    /// but a dock pins it all the same.
-    pub fn entry(id: &str, label: &str, exe: &Path, pin: &Pin, icon: Option<&Path>) -> String {
-        let exe = exe.to_string_lossy();
-        let exec = [&*exe, ARG, pin.phone.as_str(), pin.pkg.as_str()]
-            .map(exec_arg)
-            .join(" ");
-        let mut text = String::from("[Desktop Entry]\nType=Application\nVersion=1.0\n");
-        text += &format!("Name={}\n", value(label));
-        text += &format!(
-            "Comment={}\n",
-            value(&format!("{label} from your phone, in a window of its own"))
-        );
-        text += &format!("Exec={}\n", value(&exec));
-        if let Some(icon) = icon {
-            text += &format!("Icon={}\n", value(&icon.to_string_lossy()));
-        }
-        text +=
-            &format!("StartupWMClass={id}\nStartupNotify=false\nTerminal=false\nNoDisplay=true\n");
-        text += &format!("{PHONE}={}\n{PACKAGE}={}\n", pin.phone, pin.pkg);
-        text
-    }
-
-    /// One argument of an `Exec` line: quoted if it holds a character the
-    /// specification reserves, and every `%` doubled — a lone one is a field code.
-    fn exec_arg(arg: &str) -> String {
-        const RESERVED: &str = " \t\n\"'\\><~|&;$*?#()`";
-        let arg = arg.replace('%', "%%");
-        if !arg.is_empty() && !arg.chars().any(|c| RESERVED.contains(c)) {
-            return arg;
-        }
-        let mut quoted = String::from("\"");
-        for c in arg.chars() {
-            if matches!(c, '"' | '`' | '$' | '\\') {
-                quoted.push('\\');
-            }
-            quoted.push(c);
-        }
-        quoted.push('"');
-        quoted
-    }
-
-    /// A value, escaped as every string in an entry is — before, for `Exec`,
-    /// its own quoting is read.
-    fn value(s: &str) -> String {
-        s.replace('\\', "\\\\")
-            .replace('\n', "\\n")
-            .replace('\t', "\\t")
-            .replace('\r', "\\r")
-    }
-
-    /// `key`'s value in the entry's own group.
-    pub fn field(text: &str, key: &str) -> Option<String> {
-        let mut ours = false;
-        for line in text.lines().map(str::trim_start) {
-            if line.starts_with('[') {
-                ours = line.trim_end() == "[Desktop Entry]";
-            } else if let Some((k, v)) = line.split_once('=').filter(|_| ours) {
-                if k.trim_end() == key {
-                    return Some(unescape(v.trim_start()));
-                }
-            }
-        }
-        None
-    }
-
-    fn unescape(v: &str) -> String {
-        let mut out = String::with_capacity(v.len());
-        let mut chars = v.chars();
-        while let Some(c) = chars.next() {
-            if c != '\\' {
-                out.push(c);
-                continue;
-            }
-            match chars.next() {
-                Some('s') => out.push(' '),
-                Some('n') => out.push('\n'),
-                Some('t') => out.push('\t'),
-                Some('r') => out.push('\r'),
-                Some('\\') => out.push('\\'),
-                Some(other) => {
-                    out.push('\\');
-                    out.push(other);
-                }
-                None => out.push('\\'),
-            }
-        }
-        out
-    }
-}
-
-// ── a Mac: a small application per phone app kept in the Dock ──
-
-/// Where the phone apps kept in the Dock are, under the home folder: the
-/// person's own Applications, where Spotlight finds them too.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-const SHIMS: &str = "Applications/BetterPhoneLink Apps";
-
-/// One phone app's folder there, by package: so its Dock tile still finds it
-/// when the app is renamed. Inside, the app itself, named as it was then.
-#[cfg(target_os = "macos")]
-fn shim_home(app: &AppHandle, pkg: &str) -> Option<std::path::PathBuf> {
-    Some(app.path().home_dir().ok()?.join(SHIMS).join(pkg))
-}
-
-/// The application kept in the Dock for `pkg`, if there is one.
-#[cfg(target_os = "macos")]
-fn shim_of(app: &AppHandle, pkg: &str) -> Option<std::path::PathBuf> {
-    std::fs::read_dir(shim_home(app, pkg)?)
-        .ok()?
-        .filter_map(|e| Some(e.ok()?.path()))
-        .find(|p| p.extension().is_some_and(|x| x == "app"))
-}
-
-#[cfg(target_os = "macos")]
-fn pinned_label(app: &AppHandle, pkg: &str) -> Option<String> {
-    Some(
-        shim_of(app, pkg)?
-            .file_stem()?
-            .to_string_lossy()
-            .into_owned(),
-    )
-}
-
-/// The app kept in the Dock for `pkg`, as it was kept — its phone, read from
-/// its own executable. All a URL may open: the scheme is there for these apps,
-/// and a web page could name any app and any phone in one.
-#[cfg(target_os = "macos")]
-pub fn kept(app: &AppHandle, pkg: &str) -> Option<Pin> {
-    let exe = shim_of(app, pkg)?
-        .join("Contents")
-        .join("MacOS")
-        .join(dock::EXE);
-    dock::script_pin(&std::fs::read_to_string(exe).ok()?).filter(|p| p.pkg == pkg)
-}
-
-/// The app's icon, if the phone gave none at a Dock's size: this app's own.
-#[cfg(target_os = "macos")]
-const OUR_ICNS: &[u8] = include_bytes!("../../icons/icon.icns");
-
-/// More's "Keep in Dock": `pin`'s app as an application of its own in the
-/// Dock, which opens it here from there — this app started for it if it is
-/// not running. `icon` is the app's at a Dock's size, when the phone gave it.
-/// What to tell the person, either way.
-#[cfg(target_os = "macos")]
-pub fn keep_in_dock(
-    app: &AppHandle,
-    pin: &Pin,
-    label: &str,
-    icon: Option<&[u8]>,
-) -> Result<String, String> {
-    use std::process::Command;
-    let shim = match shim_of(app, &pin.pkg) {
-        Some(shim) => shim,
-        None => shim_home(app, &pin.pkg)
-            .ok_or("no home folder")?
-            .join(format!("{}.app", dock::file_name(label, &pin.pkg))),
-    };
-    write_shim(&shim, pin, label, icon)
-        .map_err(|e| format!("{label} couldn't be put in the Dock: {e}"))?;
-    let path = shim.to_string_lossy().into_owned();
-    let tiles = Command::new("/usr/bin/defaults")
-        .args(["read", "com.apple.dock", "persistent-apps"])
-        .output()
-        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-        .unwrap_or_default();
-    if dock::mentions(&tiles, &dock::bundle_id(&pin.pkg), &path) {
-        return Ok(format!("{label} is in the Dock"));
-    }
-    let added = Command::new("/usr/bin/defaults")
-        .args([
-            "write",
-            "com.apple.dock",
-            "persistent-apps",
-            "-array-add",
-            &dock::tile(&path),
-        ])
-        .status();
-    if !added.is_ok_and(|s| s.success()) {
-        let _ = Command::new("/usr/bin/open").arg("-R").arg(&shim).status();
-        return Err(format!(
-            "Drag {label} from this Finder window to the Dock to keep it there"
-        ));
-    }
-    // The Dock reads its tiles as it starts: started again, it has the new one.
-    let _ = Command::new("/usr/bin/killall").arg("Dock").status();
-    log::info!(
-        "pin: {} from {} kept in the Dock, as {path}",
-        pin.pkg,
-        pin.phone
-    );
-    Ok(format!(
-        "{label} is in the Dock. Click it there to open it, even with this app closed"
-    ))
-}
-
-#[cfg(target_os = "macos")]
-fn write_shim(shim: &Path, pin: &Pin, label: &str, icon: Option<&[u8]>) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let contents = shim.join("Contents");
-    std::fs::create_dir_all(contents.join("MacOS"))?;
-    std::fs::create_dir_all(contents.join("Resources"))?;
-    std::fs::write(contents.join("Info.plist"), dock::plist(label, &pin.pkg))?;
-    let exe = contents.join("MacOS").join(dock::EXE);
-    std::fs::write(&exe, dock::script(pin))?;
-    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755))?;
-    let icns = icon
-        .and_then(dock::icns)
-        .unwrap_or_else(|| OUR_ICNS.to_vec());
-    std::fs::write(contents.join("Resources").join("AppIcon.icns"), icns)
-}
-
-/// The app kept in the Dock for `pin`'s app opens it from `pin`'s phone from now on.
-#[cfg(target_os = "macos")]
-fn follow_shim(app: &AppHandle, pin: &Pin) {
-    let Some(shim) = shim_of(app, &pin.pkg) else {
-        return;
-    };
-    let exe = shim.join("Contents").join("MacOS").join(dock::EXE);
-    let fresh = dock::script(pin);
-    if std::fs::read_to_string(&exe).ok().as_deref() != Some(fresh.as_str())
-        && std::fs::write(&exe, fresh).is_ok()
-    {
-        log::info!("pin: {} in the Dock opens from {} now", pin.pkg, pin.phone);
-    }
-}
-
-/// What a phone app kept in the Dock is made of.
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-mod dock {
-    use super::{Pin, ARG, OURS};
-
-    /// The application's executable: a script that hands its app to this one.
-    pub const EXE: &str = "launch";
-
-    /// Its bundle identifier, of the characters one allows.
-    pub fn bundle_id(pkg: &str) -> String {
-        format!("{OURS}.app.{}", pkg.replace('_', "-"))
-    }
-
-    /// Its file's name: the app's, less what a Mac file name cannot hold.
-    pub fn file_name(label: &str, pkg: &str) -> String {
-        let name: String = label
-            .chars()
-            .filter(|c| !c.is_control() && !matches!(c, '/' | ':'))
-            .take(80)
-            .collect();
-        let name = name.trim().trim_start_matches('.').trim();
-        if name.is_empty() {
-            pkg.to_string()
-        } else {
-            name.to_string()
-        }
-    }
-
-    pub fn plist(label: &str, pkg: &str) -> String {
-        let pairs = [
-            ("CFBundleDevelopmentRegion", "en".to_string()),
-            ("CFBundleDisplayName", xml(label)),
-            ("CFBundleExecutable", EXE.to_string()),
-            ("CFBundleIconFile", "AppIcon".to_string()),
-            ("CFBundleIdentifier", bundle_id(pkg)),
-            ("CFBundleInfoDictionaryVersion", "6.0".to_string()),
-            ("CFBundleName", xml(label)),
-            ("CFBundlePackageType", "APPL".to_string()),
-            ("CFBundleShortVersionString", "1.0".to_string()),
-            ("CFBundleVersion", "1".to_string()),
-            ("LSMinimumSystemVersion", "11.0".to_string()),
-            ("OADXPackage", xml(pkg)),
-        ];
-        let mut text = String::from(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n\
-             <!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n\
-             <plist version=\"1.0\">\n<dict>\n",
-        );
-        for (key, value) in pairs {
-            text += &format!("\t<key>{key}</key>\n\t<string>{value}</string>\n");
-        }
-        text += "\t<key>NSHighResolutionCapable</key>\n\t<true/>\n</dict>\n</plist>\n";
-        text
-    }
-
-    /// The executable. The URL reaches this app if it is running — it is
-    /// declared in this app's Info.plist — and the arguments start it for the
-    /// app if it is not; started so, it hears both, and opens the app once.
-    pub fn script(pin: &Pin) -> String {
-        format!(
-            "#!/bin/sh\n\
-             # A phone app kept in the Dock by BetterPhoneLink, which opens it in a\n\
-             # window of its own (apps/pin.rs in its source).\n\
-             /usr/bin/open -b {OURS} '{url}' --args {ARG} '{phone}' '{pkg}' && exit 0\n\
-             /usr/bin/osascript -e 'display alert \"BetterPhoneLink is not on this Mac\" message \"Install it again to open your phone apps from the Dock.\"' >/dev/null 2>&1\n\
-             exit 1\n",
-            url = pin.url(),
-            phone = pin.phone,
-            pkg = pin.pkg,
-        )
-    }
-
-    /// The pin a [`script`] opens: what follows its `--phone-app`, quoted.
-    pub fn script_pin(script: &str) -> Option<Pin> {
-        let (_, rest) = script.split_once(&format!("{ARG} '"))?;
-        let (phone, rest) = rest.split_once("' '")?;
-        let (pkg, _) = rest.split_once('\'')?;
-        Pin::new(phone, pkg)
-    }
-
-    /// A Dock tile for the application at `path`, as `defaults` adds one.
-    pub fn tile(path: &str) -> String {
-        format!(
-            "<dict><key>tile-data</key><dict><key>file-data</key><dict>\
-             <key>_CFURLString</key><string>{}</string><key>_CFURLStringType</key><integer>0</integer>\
-             </dict></dict><key>tile-type</key><string>file-tile</string></dict>",
-            xml(path)
-        )
-    }
-
-    /// Whether the Dock's tiles, as `defaults read` prints them, hold the
-    /// application: by its identifier once the Dock has read it, by its path
-    /// — either way the Dock writes one — before.
-    pub fn mentions(tiles: &str, bundle_id: &str, path: &str) -> bool {
-        tiles.contains(&format!("\"{bundle_id}\""))
-            || tiles.contains(&format!("= {bundle_id};"))
-            || tiles.contains(path)
-            || tiles.contains(&file_url(path))
-    }
-
-    fn file_url(path: &str) -> String {
-        let escaped: String = path
-            .bytes()
-            .map(|b| {
-                if b.is_ascii_alphanumeric() || b"-._~/".contains(&b) {
-                    (b as char).to_string()
-                } else {
-                    format!("%{b:02X}")
-                }
-            })
-            .collect();
-        format!("file://{escaped}")
-    }
-
-    fn xml(s: &str) -> String {
-        s.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
-    }
-
-    /// An .icns of the one PNG, under each type its size is — all a Mac reads
-    /// from one now. None for a size no type is: macOS would not draw it.
-    pub fn icns(png: &[u8]) -> Option<Vec<u8>> {
-        let types: &[&[u8; 4]] = match png_side(png)? {
-            16 => &[b"icp4"],
-            32 => &[b"icp5", b"ic11"],
-            64 => &[b"icp6", b"ic12"],
-            128 => &[b"ic07"],
-            256 => &[b"ic08", b"ic13"],
-            512 => &[b"ic09", b"ic14"],
-            1024 => &[b"ic10"],
-            _ => return None,
-        };
-        let len = 8 + types.len() * (8 + png.len());
-        let mut out = Vec::with_capacity(len);
-        out.extend_from_slice(b"icns");
-        out.extend_from_slice(&(len as u32).to_be_bytes());
-        for kind in types {
-            out.extend_from_slice(*kind);
-            out.extend_from_slice(&((8 + png.len()) as u32).to_be_bytes());
-            out.extend_from_slice(png);
-        }
-        Some(out)
-    }
-
-    /// A square PNG's side, from its header.
-    fn png_side(png: &[u8]) -> Option<u32> {
-        if png.len() < 24 || !png.starts_with(b"\x89PNG\r\n\x1a\n") || &png[12..16] != b"IHDR" {
-            return None;
-        }
-        let w = u32::from_be_bytes(png[16..20].try_into().ok()?);
-        let h = u32::from_be_bytes(png[20..24].try_into().ok()?);
-        (w == h).then_some(w)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1453,46 +788,6 @@ mod tests {
         assert!(Pin::new(&"R".repeat(129), "com.whatsapp").is_none());
     }
 
-    #[test]
-    fn a_pin_goes_through_its_url_and_back() {
-        let pin = Pin::new("192.168.1.20:37159", "com.my_app").unwrap();
-        let url = pin.url();
-        assert_eq!(url, "betterphonelink://app/192.168.1.20%3A37159/com.my_app");
-        assert_eq!(Pin::from_url(&url), Some(pin.clone()));
-        assert_eq!(
-            Pin::from_url("BetterPhoneLink://app/R58T51N3G2X/com.whatsapp/"),
-            Pin::new("R58T51N3G2X", "com.whatsapp")
-        );
-        assert_eq!(
-            Pin::from_url("betterphonelink://app/R58T51N3G2X/com.whatsapp?x=1#y"),
-            Pin::new("R58T51N3G2X", "com.whatsapp")
-        );
-        assert_eq!(
-            Pin::from_args(&argv(&["oadx", &url])),
-            None,
-            "a URL is never taken from a command line"
-        );
-        assert_eq!(
-            Pin::from_args(&argv(&[
-                "oadx",
-                "--phone-app",
-                "192.168.1.20:37159",
-                "com.my_app"
-            ])),
-            Some(pin)
-        );
-        assert_eq!(Pin::from_url("https://app/R58T51N3G2X/com.whatsapp"), None);
-        assert_eq!(Pin::from_url("betterphonelink://desktop/R58T51N3G2X"), None);
-        assert_eq!(
-            Pin::from_url("betterphonelink://app/R58T51N3G2X/com.whats%22app"),
-            None
-        );
-        assert_eq!(
-            Pin::from_url("betterphonelink://app/R58T51N3G2X/com.whatsapp%"),
-            None
-        );
-    }
-
     /// An older pin's adb serial names its phone where that can be known — and
     /// a Wi-Fi address no phone is remembered at names none, rather than
     /// whichever phone is attached at it now.
@@ -1518,19 +813,6 @@ mod tests {
         assert_eq!(legacy_phone("192.168.1.20:5555", nobody), None);
     }
 
-    /// A Dock app opens its app from the phone it was kept for, read back from
-    /// its own script: what a URL asking for it is held to.
-    #[test]
-    fn a_dock_apps_script_says_which_phone_it_was_kept_for() {
-        let pin = Pin::new("R58T51N3G2X", "com.whatsapp").unwrap();
-        assert_eq!(dock::script_pin(&dock::script(&pin)), Some(pin));
-        assert_eq!(dock::script_pin("#!/bin/sh\nexit 0\n"), None);
-        assert_eq!(
-            dock::script_pin("--phone-app 'R58T51N3G2X\" x' 'com.whatsapp'"),
-            None
-        );
-    }
-
     #[test]
     fn a_windows_command_line_is_split_as_windows_does_ours() {
         let pin = Pin::new("R58T51N3G2X", "com.whatsapp").unwrap();
@@ -1544,129 +826,6 @@ mod tests {
         );
         assert_eq!(split_args("a \"\" b"), argv(&["a", "", "b"]));
         assert!(split_args("   ").is_empty());
-    }
-
-    #[test]
-    fn a_desktop_entry_names_its_window_and_how_to_start_it() {
-        let pin = Pin::new("R58T51N3G2X", "com.whatsapp").unwrap();
-        let id = app_id(&pin.pkg);
-        assert_eq!(id, "com.betterphonelink.app.com.whatsapp");
-        let text = desktop::entry(
-            &id,
-            "WhatsApp",
-            Path::new("/opt/oadx/open-android-dex"),
-            &pin,
-            Some(Path::new("/home/a/icon.png")),
-        );
-        assert!(text.starts_with("[Desktop Entry]\n"));
-        assert!(text
-            .contains("\nExec=/opt/oadx/open-android-dex --phone-app R58T51N3G2X com.whatsapp\n"));
-        assert!(text.contains("\nStartupWMClass=com.betterphonelink.app.com.whatsapp\n"));
-        assert!(text.contains("\nIcon=/home/a/icon.png\n"));
-        assert!(text.contains("\nNoDisplay=true\n"));
-        assert_eq!(desktop::field(&text, "Name").as_deref(), Some("WhatsApp"));
-        assert_eq!(
-            desktop::field(&text, desktop::PHONE).as_deref(),
-            Some("R58T51N3G2X")
-        );
-        assert_eq!(
-            desktop::field(&text, desktop::PACKAGE).as_deref(),
-            Some("com.whatsapp")
-        );
-        assert!(!desktop::entry(&id, "WhatsApp", Path::new("/x"), &pin, None).contains("Icon="));
-    }
-
-    /// An AppImage kept where its owner keeps it: spaces, a `$`, a `%`.
-    #[test]
-    fn an_exec_line_quotes_what_the_specification_reserves() {
-        let pin = Pin::new("R58T51N3G2X", "com.whatsapp").unwrap();
-        let exe = Path::new("/home/a/My Apps/Open $DeX 100%.AppImage");
-        let text = desktop::entry("x", "WhatsApp", exe, &pin, None);
-        let exec = text.lines().find_map(|l| l.strip_prefix("Exec=")).unwrap();
-        // The string escape doubles the backslash that quotes `$` in the argument.
-        assert_eq!(
-            exec,
-            "\"/home/a/My Apps/Open \\\\$DeX 100%%.AppImage\" --phone-app R58T51N3G2X com.whatsapp"
-        );
-        // Read back as a string, it is the quoted argument the specification asks for.
-        assert_eq!(
-            desktop::field(&text, "Exec").unwrap(),
-            "\"/home/a/My Apps/Open \\$DeX 100%%.AppImage\" --phone-app R58T51N3G2X com.whatsapp"
-        );
-    }
-
-    #[test]
-    fn a_desktop_entry_field_is_read_from_its_own_group_and_unescaped() {
-        let text = "[Desktop Entry]\nName=Notes\\sand\\\\more\nIcon = /a.png\n[Desktop Action new]\nName=New note\n";
-        assert_eq!(
-            desktop::field(text, "Name").as_deref(),
-            Some("Notes and\\more")
-        );
-        assert_eq!(desktop::field(text, "Icon").as_deref(), Some("/a.png"));
-        assert_eq!(desktop::field(text, "Exec"), None);
-        assert_eq!(desktop::field("[Other]\nName=x\n", "Name"), None);
-    }
-
-    #[test]
-    fn a_dock_app_is_named_and_started_for_its_phone_app() {
-        let pin = Pin::new("R58T51N3G2X", "com.my_app").unwrap();
-        assert_eq!(
-            dock::bundle_id(&pin.pkg),
-            "com.betterphonelink.app.com.my-app"
-        );
-        assert_eq!(
-            dock::file_name("AT&T: Mail/Voice", &pin.pkg),
-            "AT&T MailVoice"
-        );
-        assert_eq!(dock::file_name(" .hidden ", &pin.pkg), "hidden");
-        assert_eq!(dock::file_name("\n", &pin.pkg), "com.my_app");
-        let plist = dock::plist("AT&T <Mail>", &pin.pkg);
-        assert!(plist.contains("<key>CFBundleName</key>\n\t<string>AT&amp;T &lt;Mail&gt;</string>"));
-        assert!(plist.contains(
-            "<key>CFBundleIdentifier</key>\n\t<string>com.betterphonelink.app.com.my-app</string>"
-        ));
-        assert!(plist.contains("<key>CFBundleExecutable</key>\n\t<string>launch</string>"));
-        let script = dock::script(&pin);
-        assert!(script.starts_with("#!/bin/sh\n"));
-        assert!(script.contains(
-            "/usr/bin/open -b com.betterphonelink 'betterphonelink://app/R58T51N3G2X/com.my_app' --args --phone-app 'R58T51N3G2X' 'com.my_app' && exit 0\n"
-        ));
-    }
-
-    #[test]
-    fn a_dock_tile_is_found_however_the_dock_wrote_it() {
-        let path = "/Users/a/Applications/BetterPhoneLink Apps/com.whatsapp/WhatsApp.app";
-        let id = dock::bundle_id("com.whatsapp");
-        assert!(dock::tile(path).contains(
-            "<string>/Users/a/Applications/BetterPhoneLink Apps/com.whatsapp/WhatsApp.app</string>"
-        ));
-        assert!(dock::mentions(
-            &format!("\"_CFURLString\" = \"{path}\";"),
-            &id,
-            path
-        ));
-        assert!(dock::mentions(
-            "\"_CFURLString\" = \"file:///Users/a/Applications/BetterPhoneLink%20Apps/com.whatsapp/WhatsApp.app/\";",
-            &id,
-            path
-        ));
-        assert!(dock::mentions(
-            "\"bundle-identifier\" = \"com.betterphonelink.app.com.whatsapp\";",
-            &id,
-            path
-        ));
-        assert!(dock::mentions(
-            "\"bundle-identifier\" = com.betterphonelink.app.com.whatsapp;",
-            &id,
-            path
-        ));
-        // WhatsApp Business is another app.
-        assert!(!dock::mentions(
-            "\"bundle-identifier\" = \"com.betterphonelink.app.com.whatsapp.w4b\";\n\
-             \"_CFURLString\" = \"file:///Users/a/Applications/BetterPhoneLink%20Apps/com.whatsapp.w4b/WhatsApp%20Business.app/\";",
-            &id,
-            path
-        ));
     }
 
     /// A pin made by an older copy of the app, from a window over Wi-Fi: that
@@ -1789,33 +948,5 @@ mod tests {
             inner.Anonymous.pwszVal = PWSTR(mem);
             pv
         }
-    }
-
-    fn png(side: u32) -> Vec<u8> {
-        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
-        png.extend_from_slice(&side.to_be_bytes());
-        png.extend_from_slice(&side.to_be_bytes());
-        png.extend_from_slice(&[8, 6, 0, 0, 0]);
-        png
-    }
-
-    #[test]
-    fn an_icns_holds_the_png_under_each_type_its_size_is() {
-        let icon = png(256);
-        let icns = dock::icns(&icon).unwrap();
-        assert_eq!(&icns[..4], b"icns");
-        assert_eq!(
-            u32::from_be_bytes(icns[4..8].try_into().unwrap()) as usize,
-            icns.len()
-        );
-        assert_eq!(&icns[8..12], b"ic08");
-        assert_eq!(
-            u32::from_be_bytes(icns[12..16].try_into().unwrap()) as usize,
-            8 + icon.len()
-        );
-        assert_eq!(&icns[16..16 + icon.len()], &icon[..]);
-        assert_eq!(&icns[16 + icon.len()..20 + icon.len()], b"ic13");
-        assert!(dock::icns(&png(96)).is_none(), "no type is 96 pixels");
-        assert!(dock::icns(b"GIF89a").is_none());
     }
 }

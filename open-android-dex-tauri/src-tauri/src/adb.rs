@@ -555,8 +555,7 @@ fn split_device_line(line: &str) -> (&str, &str) {
 /// (2026-11-19).
 ///
 /// With this set, every other phone is left out of the device list, where all
-/// of that starts, and is not called back over Wi-Fi. A postmarketOS phone is
-/// left alone unless `pmos` is in the list. Each entry is a phone as
+/// of that starts, and is not called back over Wi-Fi. Each entry is a phone as
 /// `adb devices` names it (a USB serial, an `address:port`) or its
 /// `ro.serialno`, which is also how its wireless debugging name begins
 /// (`adb-<ro.serialno>-…`). Commas or spaces between them. Unset or blank,
@@ -608,11 +607,6 @@ pub fn phone_allowed(serial: &str) -> bool {
 /// Whether this run may call a remembered Wi-Fi phone back ([`only_phones`]).
 pub fn remembered_phone_allowed(hardware_serial: Option<&str>, address: &str) -> bool {
     only_phones().is_none_or(|only| remembered_listed(only, hardware_serial, address))
-}
-
-/// Whether this run may look for a postmarketOS phone ([`only_phones`]).
-pub fn pmos_allowed() -> bool {
-    only_phones().is_none_or(|only| only.iter().any(|p| p.eq_ignore_ascii_case("pmos")))
 }
 
 /// `devices` down to the phones in `only`; the serials of the rest.
@@ -870,34 +864,6 @@ fn see_to_child_process_limits(app: &tauri::AppHandle, devices: &[DeviceInfo]) {
         if let Some(attempt) = limit_check_due(map.get(&d.serial), now) {
             start_limit_check(app, &d.serial, attempt, &mut map);
         }
-    }
-}
-
-/// Before a Linux desktop starts on `serial` over adb: its limit off, as far as
-/// `wait` allows. Waits for a check that is running, and starts one at once if
-/// there was none or the last one failed, without waiting out the poll's
-/// back-off. True only when the limit has read back off. Blocking.
-pub fn child_limit_ready(app: &tauri::AppHandle, serial: &str, wait: Duration) -> bool {
-    let checks = limit_checks();
-    let deadline = Instant::now() + wait;
-    let mut map = checks.map.lock().unwrap();
-    match map.get(serial).copied() {
-        Some(LimitCheck::Off) => return true,
-        Some(LimitCheck::Running { .. }) => {}
-        None => start_limit_check(app, serial, 1, &mut map),
-        Some(LimitCheck::Retry { attempt, .. }) => start_limit_check(app, serial, attempt + 1, &mut map),
-    }
-    loop {
-        match map.get(serial) {
-            Some(LimitCheck::Off) => return true,
-            Some(LimitCheck::Running { .. }) => {}
-            _ => return false,
-        }
-        let now = Instant::now();
-        if now >= deadline {
-            return false;
-        }
-        map = checks.done.wait_timeout(map, deadline - now).unwrap().0;
     }
 }
 
@@ -1909,7 +1875,7 @@ pub fn restore_phone(app: &tauri::AppHandle, serial: &str) {
     //    then stays one session longer, while taking one away from a phone
     //    whose remote access IS on would cut it off — and the next exit that
     //    can read it tidies up.
-    let remote = crate::remote::phone_remote_status(app, serial);
+    let remote = phone_remote_status(app, serial);
     let remote_on = remote.as_ref().map_or(true, |a| a.enabled);
     if remote.is_none() {
         log::warn!("{serial}: could not read remote access — keeping what it needs");
@@ -2200,7 +2166,7 @@ fn install_restricted_help(err: &str) -> String {
 /// code 0. Treating only the exit code as truth makes a failed install look
 /// like a success, and the real error then surfaces much later as a missing
 /// launcher, so check the text as well.
-fn install_apk(app: &tauri::AppHandle, serial: &str, apk: &str) -> Result<(), String> {
+pub(crate) fn install_apk(app: &tauri::AppHandle, serial: &str, apk: &str) -> Result<(), String> {
     match run_adb_timeout(app, &["-s", serial, "install", "-r", "-d", apk], INSTALL_TIMEOUT) {
         Err(e) => Err(e),
         Ok(out) if out.contains("Failure [") || out.contains("failed to install") => Err(out),
@@ -2777,6 +2743,87 @@ pub fn adb_start_launcher(
 /// [`background_ops_undo`].
 const BACKGROUND_OPS: [&str; 2] = ["RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND"];
 
+/// The subset of the phone's RemoteProvider `status` answer needed by
+/// `restore_phone` so end-of-session cleanup never revokes permissions that
+/// phone-side remote access still relies on.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct RemoteAccessStatus {
+    ok: bool,
+    enabled: bool,
+    slowdown_ours: bool,
+}
+
+fn decode_b64url(input: &str) -> Option<String> {
+    let val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'-' => Some(62),
+            b'_' => Some(63),
+            _ => None,
+        }
+    };
+    let bytes = input.trim_end_matches('=').as_bytes();
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        match chunk.len() {
+            2 => {
+                let (a, b) = (val(chunk[0])?, val(chunk[1])?);
+                out.push((a << 2) | (b >> 4));
+            }
+            3 => {
+                let (a, b, c) = (val(chunk[0])?, val(chunk[1])?, val(chunk[2])?);
+                out.push((a << 2) | (b >> 4));
+                out.push((b << 4) | (c >> 2));
+            }
+            4 => {
+                let (a, b, c, d) = (val(chunk[0])?, val(chunk[1])?, val(chunk[2])?, val(chunk[3])?);
+                out.push((a << 2) | (b >> 4));
+                out.push((b << 4) | (c >> 2));
+                out.push((c << 6) | d);
+            }
+            _ => return None,
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+fn parse_remote_status(printed: &str) -> Option<RemoteAccessStatus> {
+    let start = printed.find("result=")? + "result=".len();
+    let value: String = printed[start..]
+        .chars()
+        .take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let json = decode_b64url(&value)?;
+    serde_json::from_str::<RemoteAccessStatus>(&json).ok().filter(|a| a.ok)
+}
+
+/// Ask the launcher's RemoteProvider whether remote access is active on `serial`.
+/// `e30` is base64url(`{}`). Returns None when unreadable (treated as "on").
+fn phone_remote_status(app: &tauri::AppHandle, serial: &str) -> Option<RemoteAccessStatus> {
+    let out = run_adb_timeout(
+        app,
+        &[
+            "-s",
+            serial,
+            "shell",
+            "content",
+            "call",
+            "--uri",
+            "content://com.ccrstech.openandroiddex.launcher.remote",
+            "--method",
+            "status",
+            "--arg",
+            "e30",
+        ],
+        Duration::from_secs(20),
+    )
+    .ok()?;
+    parse_remote_status(&out)
+}
+
 /// Whether the end of a session leaves the launcher the WRITE_SECURE_SETTINGS
 /// it granted: while remote access is on, the launcher keeps Samsung's
 /// background slowdown switched off with it, and switches the slowdown back on
@@ -2785,7 +2832,7 @@ const BACKGROUND_OPS: [&str; 2] = ["RUN_IN_BACKGROUND", "RUN_ANY_IN_BACKGROUND"]
 /// slowdown is still the launcher's to switch back on (`slowdown_ours`), and
 /// when remote access could not be read at all. WmDaemon's unplug clean-up
 /// follows the same rule.
-fn launcher_keeps_secure_settings(remote: Option<&dexremote::usb::PhoneAnswer>) -> bool {
+fn launcher_keeps_secure_settings(remote: Option<&RemoteAccessStatus>) -> bool {
     remote.map_or(true, |a| a.enabled || a.slowdown_ours)
 }
 
@@ -3521,8 +3568,8 @@ mod tests {
 
     #[test]
     fn only_phones_names_a_phone_every_way_adb_lists_it() {
-        let only = parse_only_phones(" RFCY10FRKBK, 192.168.1.20:5555  pmos ");
-        assert_eq!(only, ["RFCY10FRKBK", "192.168.1.20:5555", "pmos"]);
+        let only = parse_only_phones(" RFCY10FRKBK, 192.168.1.20:5555 ");
+        assert_eq!(only, ["RFCY10FRKBK", "192.168.1.20:5555"]);
         // On the cable, and on wireless debugging under its mDNS name, " (2)" and all.
         assert!(serial_listed(&only, "RFCY10FRKBK"));
         assert!(serial_listed(&only, "adb-RFCY10FRKBK-Xq7Lp2._adb-tls-connect._tcp"));
@@ -3577,20 +3624,23 @@ mod tests {
 
     #[test]
     fn the_launcher_keeps_its_settings_permission_while_it_needs_it() {
-        use dexremote::usb::PhoneAnswer;
         // Remote access unreadable: kept, the next exit tidies up.
         assert!(launcher_keeps_secure_settings(None));
-        let off: PhoneAnswer = serde_json::from_str(r#"{"ok":true,"enabled":false,"slowdownOurs":false}"#).unwrap();
+        let off: RemoteAccessStatus = serde_json::from_str(r#"{"ok":true,"enabled":false,"slowdownOurs":false}"#).unwrap();
         assert!(!launcher_keeps_secure_settings(Some(&off)));
-        let on = PhoneAnswer { enabled: true, ..off.clone() };
+        let on = RemoteAccessStatus { enabled: true, ..off.clone() };
         assert!(launcher_keeps_secure_settings(Some(&on)));
         // Off, but the slowdown is still the launcher's to switch back on.
-        let owed: PhoneAnswer = serde_json::from_str(r#"{"ok":true,"enabled":false,"slowdownOurs":true}"#).unwrap();
+        let owed: RemoteAccessStatus = serde_json::from_str(r#"{"ok":true,"enabled":false,"slowdownOurs":true}"#).unwrap();
         assert!(owed.slowdown_ours);
         assert!(launcher_keeps_secure_settings(Some(&owed)));
         // A launcher too old to say: off is off.
-        let old: PhoneAnswer = serde_json::from_str(r#"{"ok":true,"enabled":false}"#).unwrap();
+        let old: RemoteAccessStatus = serde_json::from_str(r#"{"ok":true,"enabled":false}"#).unwrap();
         assert!(!launcher_keeps_secure_settings(Some(&old)));
+        // Full `content call` bundle output decodes cleanly.
+        let bundle = "Result: Bundle[{result=eyJvayI6dHJ1ZSwiZW5hYmxlZCI6dHJ1ZSwic2xvd2Rvd25PdXJzIjpmYWxzZX0}]\n";
+        let parsed = parse_remote_status(bundle).unwrap();
+        assert!(parsed.ok && parsed.enabled && !parsed.slowdown_ours);
     }
 
     #[test]

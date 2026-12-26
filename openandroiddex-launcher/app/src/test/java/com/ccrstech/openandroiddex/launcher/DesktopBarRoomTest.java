@@ -6,8 +6,6 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
-import android.content.Context;
-import android.content.Intent;
 import android.util.SparseIntArray;
 import android.view.View;
 import android.view.ViewGroup;
@@ -18,16 +16,12 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
-import org.robolectric.RuntimeEnvironment;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.LooperMode;
 import org.robolectric.util.ReflectionHelpers;
 import org.robolectric.util.ReflectionHelpers.ClassParameter;
-
-import java.util.Arrays;
-import java.util.Map;
 
 /**
  * Every window of ours keeps its content below the bar CaptionService draws
@@ -49,14 +43,10 @@ import java.util.Map;
         instrumentedPackages = {"com.ccrstech.openandroiddex.launcher"})
 public class DesktopBarRoomTest {
 
-    private Context app;
-
     @Before
     public void phone() {
         DeskTestKit.phone();
-        app = RuntimeEnvironment.getApplication();
         DeskGpuShadow.available = true;
-        ReflectionHelpers.setStaticField(LinuxActivity.class, "live", null);
     }
 
     @After
@@ -129,33 +119,6 @@ public class DesktopBarRoomTest {
         keepsClear(FileTransferActivity.class);
     }
 
-    @Test
-    public void remoteAccess_startsBelowTheBar() throws Exception {
-        keepsClear(LinuxRemoteActivity.class);
-    }
-
-    @Test
-    public void linuxSettings_startsBelowTheBar() throws Exception {
-        keepsClear(LinuxSettingsActivity.class);
-    }
-
-    @Test
-    public void docker_startsBelowTheBar() throws Exception {
-        keepsClear(DockerActivity.class);
-    }
-
-    @Test
-    public void webViewer_startsBelowTheBar() throws Exception {
-        keepsClear(WebActivity.class);
-    }
-
-    /** The Linux desktop's window: its picture, and so the size Linux is started at, below the bar. */
-    @Test
-    public void linuxWindow_startsBelowTheBar() throws Exception {
-        DeskTestKit.readyContainer(app);
-        keepsClear(LinuxActivity.class);
-    }
-
     /**
      * A window opened while its task already has a bar hears no new report:
      * the desktop's Settings recreates itself for a theme change, and the new
@@ -172,71 +135,5 @@ public class DesktopBarRoomTest {
         DeskTestKit.settle(600);
         assertEquals(bare + 40, topOf(page(c.get())));
         c.pause().stop().destroy();
-    }
-
-    /** An X connection that goes nowhere: requests are written to memory and dropped. */
-    private static X11 fakeX() throws Exception {
-        java.lang.reflect.Constructor<X11> k = X11.class.getDeclaredConstructor(
-                java.io.InputStream.class, java.io.OutputStream.class, java.io.Closeable.class,
-                X11.FdPassing.class, java.nio.ByteBuffer.class);
-        k.setAccessible(true);
-        // The server's setup reply: zeros are a vendor of no letters and no pixel
-        // formats. Offset 18 is the largest request it takes, in 4-byte units: at 0
-        // every request would be refused as too long.
-        java.nio.ByteBuffer setup = java.nio.ByteBuffer.allocate(128);
-        setup.putShort(18, (short) 0xffff);
-        return k.newInstance(new java.io.ByteArrayInputStream(new byte[0]),
-                new java.io.ByteArrayOutputStream(), (java.io.Closeable) () -> { }, null, setup);
-    }
-
-    /**
-     * A Linux app's window. The real LinuxWindowActivity is built around one X
-     * window, over an X connection that goes nowhere. Its page must move below
-     * the bar, and so must the X window the app draws in, which is placed
-     * wherever its view is: down by the bar and shorter by it, so nothing the
-     * app draws is under it.
-     */
-    @Test
-    public void linuxAppWindow_startsBelowTheBar() throws Exception {
-        LinuxWindows lw = LinuxWindows.get(app);
-        LinuxWm wm = new LinuxWm(fakeX(), lw, new LinuxWm.Options());
-        LinuxWm.Win win = new LinuxWm.Win(wm, 0x600003, LinuxWm.KIND_WINDOW);
-        win.title = "Mousepad";
-        Map<Integer, LinuxWindows.Entry> entries = ReflectionHelpers.getField(lw, "entries");
-        entries.put(win.id, new LinuxWindows.Entry(wm, win));
-        Intent open = new Intent(app, LinuxWindowActivity.class)
-                .putExtra(LinuxWindowActivity.EXTRA_XID, win.id);
-        ActivityController<LinuxWindowActivity> c =
-                Robolectric.buildActivity(LinuxWindowActivity.class, open).setup();
-        try {
-            DeskTestKit.settle(600);
-            LinuxWindowActivity a = c.get();
-            assertFalse("the window found its X window", a.isFinishing());
-            View page = page(a);
-            int bare = topOf(page);
-            int[] xBare = win.geometry();
-            assertTrue("the X window was placed: " + Arrays.toString(xBare), xBare[3] > 0);
-
-            reportBars(bar(a.getTaskId() + 1, 40));
-            DeskTestKit.settle(600);
-            assertEquals("another window's bar leaves this one alone", bare, topOf(page));
-
-            reportBars(bar(a.getTaskId(), 40));
-            DeskTestKit.settle(600);              // the view reports where it is every 250 ms
-            int[] xUnder = win.geometry();
-            assertEquals("the page starts below the bar", bare + 40, topOf(page));
-            assertEquals("the X window starts below the bar", xBare[1] + 40, xUnder[1]);
-            assertEquals("and is shorter by it", xBare[3] - 40, xUnder[3]);
-            assertEquals("same width", xBare[2], xUnder[2]);
-
-            reportBars(null);
-            DeskTestKit.settle(600);
-            assertEquals("back up when the bar goes", bare, topOf(page));
-            assertEquals("the X window too", Arrays.toString(xBare), Arrays.toString(win.geometry()));
-        } finally {
-            win.closed = true;                    // nothing to tell X on the way out
-            c.pause().stop().destroy();
-            ReflectionHelpers.setStaticField(LinuxWindows.class, "instance", null);
-        }
     }
 }

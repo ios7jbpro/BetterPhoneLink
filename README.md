@@ -4,27 +4,30 @@
 
 # BetterPhoneLink
 
-> **BetterPhoneLink is a fork of [Open Android DeX](https://github.com/dotnetdreamer/open-android-dex)**
-> by Idrees Khan, GPL-3.0-or-later. It changes the desktop app (a tray icon and
-> flyout, phone batteries, a Windows 11 look, and more) and keeps using Open
-> Android DeX's phone app and window daemon as they are. The rest of this page is
-> the original project's, and still calls it Open Android DeX.
+> **BetterPhoneLink is a Windows + Android fork of [Open Android DeX](https://github.com/dotnetdreamer/open-android-dex)**
+> by Idrees Khan, GPL-3.0-or-later. It focuses on Windows 10/11 desktop
+> integration (a tray icon and flyout, phone batteries, a Windows 11 look,
+> native Win32/D3D11 app windows, and more) and ships Open Android DeX's
+> lightweight (~1.76 MB) pure-Java universal launcher APK and window daemon.
+> The heavy on-phone Linux / Docker / Remote / WebRTC stack (~180 MB of native
+> binaries and assets) has been extracted into the standalone public repository
+> **[BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux)**
+> and can be downloaded and installed onto your phone on demand from the app.
 
 ### Your phone is already a computer. This gives it a desktop
 
-Connect your Android phone to your Windows PC, Mac or Linux machine to use a
-real desktop on your screen, with a taskbar, an app drawer, and windows you can
-drag, resize and snap side by side
+Connect your Android phone to your Windows PC to use a real desktop on your
+screen, with a taskbar, an app drawer, and windows you can drag, resize and
+snap side by side
 
 Unplug it and your phone goes back to being a phone
 
 Or install **Open Android DeX directly on your phone** and use it without a PC.
-Run the launcher on the phone itself, on a compatible external monitor, or
-access it through the built-in Web viewer in a browser.
+Run the launcher on the phone itself or on a compatible external monitor.
 
 [![Download](https://img.shields.io/github/v/release/dotnetdreamer/open-android-dex?label=Download&style=for-the-badge&color=2ea043)](https://github.com/dotnetdreamer/open-android-dex/releases/latest)
 [![Licence](https://img.shields.io/badge/Licence-GPL--3.0-blue?style=for-the-badge)](LICENSE)
-[![Platform](https://img.shields.io/badge/Android%20%7C%20Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=for-the-badge)](https://github.com/dotnetdreamer/open-android-dex/releases/latest)
+[![Platform](https://img.shields.io/badge/Android%20%7C%20Windows-lightgrey?style=for-the-badge)](https://github.com/dotnetdreamer/open-android-dex/releases/latest)
 
 **Free. Open source. No account. No subscription. No root**
 
@@ -42,7 +45,7 @@ access it through the built-in Web viewer in a browser.
 
 ## Top features
 
-- **Your phone becomes a computer** when you plug it into your PC or Mac
+- **Your phone becomes a computer** when you plug it into your Windows PC
 - **Open apps side by side** and move or resize them, just like on a laptop
 - **Use any phone app on your computer**, like WhatsApp, without opening the whole desktop
 - **Play your phone's games on your computer**, with a controller, or with your keyboard and mouse
@@ -52,11 +55,9 @@ access it through the built-in Web viewer in a browser.
 - **Use your phone as a touchpad** to move the mouse and click
 - **Pull out the cable and keep working** over Wi-Fi
 - **Works without a computer too**, right on your phone or on a monitor
-- **Run Ubuntu Linux on your phone** with Firefox and VS Code, plus Docker
-- **Open your phone's desktop in a web browser** on any computer, with nothing to install
+- **Optional Ubuntu Linux, Docker & remote access on your phone**, installed on demand from **[BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux)** without bloating the ~1.76 MB launcher APK
 - **Make it yours** with themes, wallpapers, nine languages and a Windows 11 look
 - **Works on almost any Android phone** with Android 8 or newer, not just Samsung
-- **Phones running postmarketOS work too**: open a plugged-in phone's Plasma Mobile desktop in a window on your computer
 - **Your phone goes back to normal** when you are done
 - **Free and open source**, with no account, no subscription and no root
 
@@ -64,25 +65,24 @@ access it through the built-in Web viewer in a browser.
 
 ## Get started
 
-### On a Windows PC, Mac or Linux computer
+### On a Windows PC
 
-1. **Download** the app for [Windows, Mac or Linux](https://github.com/dotnetdreamer/open-android-dex/releases/latest) and install it
+1. **Download** the Windows installer or portable zip and run BetterPhoneLink
 2. **Turn on USB debugging** on your phone. Go to Settings, then About phone,
    tap *Build number* seven times, go back, open Developer options and switch on
    USB debugging
 3. **Plug the phone in** and tap *Allow* when it asks
 
-On Windows, select **Open desktop** on the Desktop tab when your phone is ready.
-On macOS and Linux, the desktop opens on its own. The desktop app installs the
-phone-side launcher for you. Everything it needs comes inside the download.
+Select **Open desktop** on the Desktop tab when your phone is ready. The desktop
+app installs the lightweight (~1.76 MB) pure-Java phone-side launcher for you.
+Everything it needs comes inside the download.
 
 > **The PC setup works with Android 8 or newer.** You do not need a Samsung,
 > a special cable, a monitor, or root.
 
 ### On Android, without a PC
 
-1. **Download `OpenAndroidDeX-Launcher-v<version>.apk`** from the
-   [latest release](https://github.com/dotnetdreamer/open-android-dex/releases/latest)
+1. **Download `OpenAndroidDeX-Launcher-v<version>.apk`** from the latest release
    using your phone's browser
 2. **Open the APK and install it.** If Android asks, allow your browser or file
    manager to *install unknown apps*
@@ -90,17 +90,15 @@ phone-side launcher for you. Everything it needs comes inside the download.
    phone's screen, or connect a compatible monitor and open it there, including
    inside Samsung DeX
 
-The standalone launcher includes the app drawer, widgets, settings, Ubuntu,
-Docker and the Web viewer. **No PC, USB debugging or root is needed.** You can
-also choose it as your default home app when prompted, so the phone's Home
-button or gesture returns to Open Android DeX.
+The standalone launcher (~1.76 MB pure-Java universal APK) includes the app
+drawer, widgets, settings, and file transfer. **No PC, USB debugging or root is
+needed.** You can also choose it as your default home app when prompted, so the
+phone's Home button or gesture returns to Open Android DeX.
 
 To keep the dock or taskbar visible over other apps, allow **Display over other
 apps** for Open Android DeX in Android settings. Tap the notification bell to
 enable notification access if you want notifications in the launcher. Enable
-the Open Android DeX accessibility service for the Mouse touchpad or browser
-control. The Web viewer asks for permission to share the screen when you start
-it.
+the Open Android DeX accessibility service for the Mouse touchpad.
 
 **Window support depends on your phone.** On a monitor, standalone mode uses
 the phone's own desktop mode and window controls, such as Samsung DeX. An
@@ -108,8 +106,11 @@ external monitor needs compatible video output and an adapter. On the phone's
 screen, apps may open fullscreen if Android does not support freeform windows.
 Open Android DeX's custom title bars require the PC app and Android 14 or newer.
 
-For **Ubuntu alone**, install `LinuxOnDroid-v<version>.apk` instead. See
-[the Linux section below](#ubuntu-a-whole-linux-computer-running-on-your-phone)
+For **Ubuntu Linux, Docker, and remote/browser access on your phone**, install
+`BetterPhoneLink-Linux.apk` (`com.ccrstech.linuxondroid`) from
+**[BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux)** —
+or install it in one click from BetterPhoneLink on Windows. See
+[the Linux section below](#optional-ubuntu-linux-docker-and-remote-access-on-your-phone)
 for details.
 
 ---
@@ -147,7 +148,7 @@ at your monitor's size, sitting next to your other windows.
   want. On Android 14 and newer, resize them from any edge or corner: the grab
   area reaches past the window's border, and your pointer turns into a resize
   arrow over it. Put two apps side by side and get something done
-- **A way out of full screen apps.** On Windows, the desktop's own window has
+- **A way out of full screen apps.** The desktop's own window has
   Back, Home and Recent apps buttons at the left end of its title bar. They work
   even when an app covers the whole desktop and its taskbar, like a video made
   full screen. With the desktop itself full screen, move the mouse to the top
@@ -163,11 +164,9 @@ at your monitor's size, sitting next to your other windows.
 - **Two looks.** A DeX style desktop, or a Windows 11 style one with a Start
   button. Switch between them in one click
 
-Open the app drawer and the five built in tools sit at the top, above everything
-else you have installed. One of them, File transfer, shows your computer's files
-next to your phone's so you can copy between them.
-
-![Settings, LinuxOnDroid, Docker, the Web viewer and File transfer at the top of the app drawer](doc/img/app-drawer.png)
+Open the app drawer and the built-in tools (Settings, File transfer, and Task
+Manager) sit at the top, above everything else you have installed. File transfer
+shows your computer's files next to your phone's so you can copy between them.
 
 ### Or just your apps, each in its own window
 
@@ -183,9 +182,9 @@ half a second.
   snap them side by side, minimise them. Each app gets its own button on the
   taskbar
 - **Pin an app and it opens from there, like any other.** Click it on your
-  taskbar or in your Dock, even after a restart, even with Open Android DeX
+  taskbar, even after a restart, even with BetterPhoneLink
   closed: it starts by itself and you get just that app's window. If your phone
-  takes a moment to connect, Open Android DeX shows you what it is waiting for.
+  takes a moment to connect, BetterPhoneLink shows you what it is waiting for.
   Pins keep working when you move the portable version or swap it for a newer
   one: run the new copy once and they follow it
 - **Phone or tablet, you choose.** A window opens the shape of a phone, and the
@@ -212,7 +211,7 @@ half a second.
   drop an app's APK to install it. A file is never overwritten: a second
   `report.pdf` arrives as `report (2).pdf`
 - **Full screen when you want it.** The ☰ button next to Back has **Full
-  screen** (F11 on Windows). Move the mouse to the top of the screen and a
+  screen** (F11). Move the mouse to the top of the screen and a
   small bar comes down with Back, the way out of full screen, and close.
   Press Esc to get your window back
 - **Your phone as the touchpad.** ☰ → **Use phone as touchpad** turns your
@@ -225,8 +224,7 @@ half a second.
 - **Close the window and the app closes on your phone too,** as if you had
   swiped it away from your recent apps, instead of staying open there. The
   window asks first, in case the ✕ was a slip. Whatever was on your phone's
-  screen stays there. On a Mac, closing the window gives the app back to your
-  phone, right where you left it
+  screen stays there
 - **Unplug and carry on.** If your phone is on the same Wi‑Fi as your
   computer (Android 11 and newer), pulling the cable doesn't close anything:
   each window keeps going over Wi‑Fi, and moves back to the cable when you plug
@@ -240,22 +238,15 @@ half a second.
 - **It is light.** Only the app you are looking at gets sent, and an app that is
   sitting still costs next to nothing. Your phone does not have to run a
   desktop at all
-- **Your Linux apps are there too,** if you have set up Linux on the phone.
-  Closing one of their windows closes it, as on a Linux computer, and the app
-  may ask you to save first
+- **Optional Linux apps too.** Click the **Linux** tile in the Apps tab (or
+  **Install / Update Linux on phone** in the menu) to download and install the
+  standalone **[BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux)**
+  APK onto your phone. Once set up, Linux apps appear alongside your Android
+  apps
 
 If that is all you ever want, tick **Open my apps here when my phone
 connects**, and the Apps tab opens instead of the desktop when you plug the
 phone in. The desktop is still one click away.
-
-On a Mac the apps open in proper Mac windows too, with a Back button at the
-top (⌘[ works as well) and the speaker at the other end, and ⌘C and ⌘V copy
-and paste as you would expect.
-A Mac keeps windows under the app they belong to, so the phone's apps sit under
-this app's icon in the Dock: ☰ → **Keep in Dock** gives one an icon of its own
-there. On a Linux computer an Android app opens in a simpler window, which your
-dock shows by the app's own name and icon and lets you pin. Linux apps are not
-offered there.
 
 ### Play your phone's games on your computer
 
@@ -276,22 +267,21 @@ your computer. No emulator, and nothing to install twice.
   click it to pick a key. W A S D moves, the mouse aims, and a key
   presses a button for as long as you hold it
 - **Each game remembers its controls.** Once a game has them, F8 turns them
-  on and off in its window (⌘G on a Mac); in every other window F8 and ⌘G
-  stay the app's. **Export** saves them as a small file you can send to
+  on and off in its window; in every other window F8
+  stays the app's. **Export** saves them as a small file you can send to
   someone, and **Import** takes one
 - **Esc always gives your mouse back**
 - **Check the game's rules first.** Some online games do not allow a
   keyboard and mouse, and can suspend an account that uses them. Open
   Android DeX asks you once for each game
 
-Keyboard and mouse controls are for Windows and Mac. On a Linux computer a
-controller works. How it works: [doc/game-mode.md](doc/game-mode.md).
+How it works: [doc/game-mode.md](doc/game-mode.md).
 
 ### Your phone's notifications, on your computer
 
-When a message arrives on your phone, it comes up on your computer as one of
-its own notifications. On Windows it comes from the app itself, with its name
-and icon, just like an app installed there.
+When a message arrives on your phone, it comes up on Windows as one of
+its own notifications — from the app itself, with its name and icon, just like
+an app installed on your PC.
 
 - **Reply without picking up your phone.** A message has a reply box right in
   the notification, and the app's own buttons — mark as read, archive,
@@ -309,13 +299,12 @@ and icon, just like an app installed there.
 - **The bell at the top of the window** turns it on and off. It is also where
   you choose whether notifications say what they say or only which app has
   something, whether calls ring here, and which apps come through: each has
-  its own switch. *Send a test* shows you one arriving. On Windows you can
-  also right-click a notification to turn its app off
+  its own switch. *Send a test* shows you one arriving. You can also
+  right-click a notification to turn its app off
 
 Nothing is installed or changed on your phone for this: the part that reads
 its notifications runs only while the phone is attached and notifications
-are on. They come to Windows and Mac computers; on Linux the phone's desktop
-shows them. How it works: [doc/phone-notifications.md](doc/phone-notifications.md).
+are on. How it works: [doc/phone-notifications.md](doc/phone-notifications.md).
 
 ### Send it to your computer, and your photos are already there
 
@@ -329,8 +318,8 @@ The **Photos** tab shows the newest photos and screenshots on your phone.
 Take one, and it is there by itself. Open it, save it, or copy it and paste
 it into what you are writing.
 
-- **Save photos to your computer.** Turn on *Save photos to this Mac* (or
-  *this PC*) and every new photo is saved into a folder you choose, now and
+- **Save photos to your computer.** Turn on *Save photos to this PC* and every
+  new photo is saved into a folder you choose, now and
   each time your phone connects. Choose *New photos only*, or *All photos*
   to take everything already on the phone too.
   Nothing is deleted from your phone, nothing is saved twice, and a cable
@@ -349,213 +338,27 @@ the Open Android DeX app on it, which the desktop puts there; if you only
 use your apps in windows, the Photos tab has a button for it. How it works:
 [doc/send-to-computer.md](doc/send-to-computer.md).
 
-### Ubuntu, a whole Linux computer, running on your phone
+### Optional Ubuntu Linux, Docker, and remote access on your phone
 
-This is Ubuntu 24.04 with a full desktop, running on the phone itself, in a
-window on your screen. Not a terminal.
+To keep the bundled launcher APK small and fast (**~1.76 MB**, pure Java,
+universal Android), the heavy on-phone Linux, Docker, remote-access, and
+WebRTC/browser stack (~180 MB of native binaries and assets) has been extracted
+into the standalone public repository
+**[BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux)**
+(`BetterPhoneLink-Linux.apk`, package `com.ccrstech.linuxondroid`).
 
-Before it starts downloading it asks what you want in it: Firefox, Chromium,
-VS Code, git, Node.js, GIMP and IntelliJ IDEA. The first four are ticked, so
-you can just press Install and get the lot — untick the ones you will not use
-and save the download, or tick the extras: Node.js (the current LTS, npm
-included), GIMP, or IntelliJ IDEA Community. There is a shared folder so files
-move between Android and Linux without any fuss. No root, and no long setup
-guide to follow.
+- **Install on demand from Windows:** Click the **Linux** tile in the **Apps**
+  tab, or select **Install / Update Linux on phone** from the menu.
+  BetterPhoneLink downloads the latest `BetterPhoneLink-Linux.apk` from
+  `ios7jbpro/BetterPhoneLink-Linux` GitHub Releases via Windows WinHTTP, caches
+  it locally, and installs it onto your connected phone over ADB.
+- **Or install directly on Android:** Grab `BetterPhoneLink-Linux.apk` from the
+  [BetterPhoneLink-Linux releases page](https://github.com/ios7jbpro/BetterPhoneLink-Linux/releases/latest)
+  and install it on your phone with no PC required.
 
-![Ubuntu 24.04 with XFCE running in a resizable window on the desktop](doc/img/linux.png)
-
-**Linux apps as windows of their own.** Every app in Linux's menu is also in
-the desktop's app drawer, next to your Android apps, with a small Linux mark on
-its icon. Open one — the terminal, the file manager, VS Code, GIMP — and it
-comes up in a window of its own, with the same title bar, taskbar button and
-window controls as an Android app, instead of inside the Linux desktop. Menus,
-dialogs, copy and paste, and typing in any language work as they do in Linux.
-How it works: [doc/linux-windows.md](doc/linux-windows.md).
-
-**You can also get just the Linux part on its own.** On the
-[releases page](https://github.com/dotnetdreamer/open-android-dex/releases/latest)
-there is a separate download called **LinuxOnDroid**. It is about 1 MB, you
-install it on the phone by itself, and that is all you need. No computer, no
-cable, no desktop app. Tap the icon and its home screen shows what Linux is
-doing: press **Install Linux** the first time, and **Start Linux** after that.
-The same screen opens remote access and the shared folder, and adds apps to
-Ubuntu later. Keep about 3 GB free for it.
-
-<img src="doc/img/phone-linux.png" alt="Ubuntu running on the phone on its own, with the control strip along the top" width="300">
-
-#### Log in to it from another computer
-
-Your phone's Ubuntu can also be a machine you SSH into, from a laptop or
-desktop anywhere — the same Wi-Fi, a different one, or with the phone on mobile
-data in your bag. Nothing to open on a router, no account, no server to run.
-
-1. On the phone: Linux → **Remote access** → *Turn on* → *Add a computer*.
-2. On the computer: Open Android DeX → the **Linux** tab → type the code. With the
-   phone plugged in there is no code at all.
-3. Then, in any terminal: `ssh galaxy-s25-ultra` (or whatever your phone is
-   called). VS Code's Remote-SSH, scp, rsync and git find it by name too.
-4. Or the whole desktop: **Linux** → **Open desktop** opens the phone's XFCE in
-   a window. The desktop takes the window's size and follows it when you
-   resize it; F11 makes it fullscreen. It is started for you if it is not
-   running, and its password is handed over, so there is nothing to type.
-
-Only computers you pair can get in, each with a key of its own, and the
-connection is end-to-end encrypted. It goes straight between the two devices
-whenever the networks allow it and through a relay — which cannot read it —
-when they do not. No desktop app on that computer? The `dexremote` command does
-the same job, the desktop included (`dexremote desktop`, in a browser tab). How
-it works, and what was ruled out on the way:
-[doc/remote-access.md](doc/remote-access.md).
-
-#### Open it in a browser on your computer
-
-Use your laptop as Linux's big screen, with its own keyboard and mouse, and
-install nothing on it. The phone and the computer just need the same Wi-Fi.
-Joining the phone's hotspot from the computer should work too, but nobody has
-tried it yet.
-
-1. On the phone, in LinuxOnDroid: ⋮ → **Settings** → **Open in a browser**. It
-   shows an address and a six digit code. The code works while that page is
-   open, and for 10 minutes after
-2. On the computer, type the address into Chrome, Edge or Firefox (Safari
-   should work too, but nobody has tried it yet). The first time, the browser
-   warns that the connection is not private, because the phone made its own
-   certificate. Choose Advanced, then Continue (Firefox calls it Proceed)
-3. Type the code. Linux fills the window, and follows it when you resize it
-
-At the top of the page you pick the picture: **Low** when the Wi-Fi is slow,
-**High** for the sharpest text, **Medium** for everything in between. The
-phone's own video chip makes the picture and the computer's graphics chip shows
-it, so scrolling and videos stay smooth. Copy and paste work both ways. In
-Chrome and Edge, full screen hands every key to Linux, Alt+Tab included. The
-browser remembers that you let it in, so next time it is just the address. To
-shut every browser out again, use **Sign out every browser** on the same page. How it
-works: [doc/linux-browser.md](doc/linux-browser.md).
-
-**Files** on that bar shows Linux's files instead of the desktop. Drag files or
-whole folders from your computer onto the page to copy the files to Linux, or
-onto the desktop picture to put the files on Linux's desktop. Click a file to
-preview the file: photos, videos, music, PDFs and text open right in the
-browser. Download one file, or a whole folder as a ZIP. Deleting moves files to
-Linux's Trash, and Undo puts the files back. Files works even when Linux is shut
-down, and with no desktop picture being made, files move as fast as your Wi-Fi
-allows. To open Files straight away, add `#files` to the address.
-
-**On a tablet or a phone**, the page works with your fingers. Tap the short
-line at the top of the screen to bring the bar down. The hand button switches
-between Touch, where you tap what you want, and Trackpad, where your finger
-moves the pointer like on a laptop. Pinch to zoom in, and **Fit** shows the
-whole desktop again. The keyboard button opens the screen keyboard, with a row
-of the keys a screen keyboard lacks: Esc, Tab, Ctrl, Alt, Super and the arrows.
-
-The **microphone** button lets Linux hear your computer's microphone, for a
-call or a recording in Linux. The browser asks you first, and the microphone
-works on the secure address, the one starting with https.
-
-When you switch to another tab, the phone stops making the picture and keeps
-the sound playing, which saves the phone's battery and your Wi-Fi. When the
-Wi-Fi slows down, the phone lowers the picture's quality as soon as frames
-start arriving late, so the picture stays live instead of falling behind.
-
-A control strip sits along the top wherever Linux is running, on the phone or in
-a window. It holds the pointer, the keyboard, the screen and zoom. Tap the
-pointer and you pick how touch should behave: point where you look, use the
-screen as a touchscreen, or use it as a trackpad. Each one spells out what taps,
-drags and two finger gestures do.
-
-<img src="doc/img/linux-controls.png" alt="The interaction method panel offering Direct, Touch and Mouse control" width="380">
-
-### Use your phone from your computer, from anywhere
-
-LinuxOnDroid can also put the phone itself on your computer: its own screen,
-its apps, its settings, with your mouse and keyboard. Help a parent with their
-phone from across town, or reach your own phone when it's in another room or
-another country.
-
-1. On the phone, in LinuxOnDroid: ⋮ → **Settings** → **Remote desktop**. Turn
-   it on and Android asks once to share the screen. **Turn on control** lets the
-   computer tap and type too
-2. Add your computer once: **Add a computer** shows a code, and you type it in
-   Open Android DeX on the computer, in the Linux tab
-3. From then on, **Phone screen** on the computer opens the phone in a window
-
-No app on the computer? On the same Wi-Fi, any browser works: the Remote desktop
-card shows an address and a code. Open the address, enter the code, and the
-phone's screen is in the tab, with the same keys and the same Low, Medium and
-High. The first time, the browser warns that the connection is not private,
-because the phone made its own certificate: choose Advanced, then Continue.
-
-Not on the same Wi-Fi? Turn on **From anywhere, in a browser** on the same card.
-Cloudflare then gives the phone a web address that works from any network, for
-free and with no account. Open it anywhere and enter the same code. The address
-changes whenever the phone restarts, and Cloudflare calls these addresses a
-service for testing, with no promise to stay up.
-
-The app works over home Wi-Fi and across the internet, with nothing to set up on
-a router and no account anywhere. The phone and computer talk to each other
-directly whenever the networks allow, so nobody pays for a server in between.
-
-In the window on the computer, pick **Low** for the fastest picture on a slow
-network, **High** for the sharpest, or **Medium** in between, any time. On home
-Wi-Fi a click reaches the phone and comes back as a picture in about 75 ms in
-the app's window and about 50 ms in a browser (Galaxy S25 Ultra, the middle of
-30 clicks).
-
-**Picture size**, next to those, makes the picture smaller: Three quarters,
-Half size or A third of the size the quality gives. A smaller picture comes
-sooner when the whole screen changes, as when an app opens: on the S25 Ultra,
-Half size brought such a change in about 115 ms instead of 150 over home Wi-Fi,
-and in about 145 ms instead of 235 through Cloudflare. A single button press is
-just as quick at every size, so Full size is the default. The app's window
-remembers both choices for each phone.
-
-On a Xiaomi, Redmi or POCO phone, **Clear all** in Recent apps closes
-LinuxOnDroid too, and Android then turns control off. To keep Remote desktop
-running, lock LinuxOnDroid in Recent apps: press and hold the LinuxOnDroid
-card, then tap the lock. If control is off anyway, a notification on the
-phone leads back to the switch.
-
-- The left mouse button is your finger, the right one is Back and the middle one
-  is Home. The wheel scrolls. Typing goes into whatever box is selected, and
-  Ctrl+V pastes your computer's clipboard
-- The window has buttons for Back, Home, Recent apps and the notifications
-- If the phone is asleep, the computer wakes it. You see the lock screen and can
-  unlock it with the phone's PIN, as you would in your hand
-- Android stops screen sharing whenever the phone locks, and asks again each
-  time. Until someone says yes at the phone, the computer gets a slower view,
-  about three pictures a second, that still works with nobody there
-- **Ask to share the screen after a restart** makes the phone ask once, right
-  after you unlock the phone
-
-To use a phone with nobody next to it at full speed, even while it's locked,
-allow it once from a computer with USB debugging:
-`adb shell cmd appops set com.dotnetdreamer.linuxondroid PROJECT_MEDIA allow`
-(for the app from GitHub, `com.ccrstech.linuxondroid`). Android then shares the
-screen without asking. Uninstalling the app undoes it.
-
-### Your desktop in a web browser
-
-Open the Web viewer, press Start, and the phone shows you a web address.
-
-Type that address into a browser on your laptop, a work computer, or anyone
-else's machine, enter the six digit code the phone shows you, and the whole
-desktop appears in the browser tab. Click things. Type. Browse the phone's files
-and download them. Drag files onto the page to send them over.
-
-Nothing gets installed on the other machine. No extension, no app, no account,
-no sign up. Just a browser.
-
-On your home Wi-Fi it works with no setup at all. If you want to reach your
-phone from anywhere in the world, including over mobile data, it can do that too
-without you opening a single port on your router.
-
-### Docker, running on a phone
-
-A working Docker engine, on a normal phone, with no root.
-
-`docker pull`, `docker run` and `docker compose` all work. You get your
-containers and images listed in a window, plus a terminal. It is not fast,
-because it is a phone, but it is the real thing.
+See **[BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux)**
+for full documentation on Ubuntu 24.04 on Android, Docker, SSH/remote desktop
+access, and browser streaming.
 
 ### Make it look how you want
 
@@ -614,8 +417,8 @@ your phone's own screen.
 | Resizable windows with title bars | ✅ | ✅ | ✅ | ❌ one mirror window | ❌ one mirror window |
 | Live home screen widgets on the desktop | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Phone notifications, and answering calls | ✅ | ✅ | ✅ | ❌ | ⚠️ paid tiers |
-| Full Ubuntu desktop included | ✅ | ❌ dropped in 2019 | ⚠️ separate terminal app | ❌ | ❌ |
-| Docker | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Full Ubuntu desktop | ✅ via [BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux) | ❌ dropped in 2019 | ⚠️ separate terminal app | ❌ | ❌ |
+| Docker | ✅ via [BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux) | ❌ | ❌ | ❌ | ❌ |
 | Free and open source | ✅ GPL 3.0 | ❌ | part of the OS | ✅ Apache 2.0 | ❌ |
 | Account or subscription | ❌ none | ❌ none | ❌ none | ❌ none | ✅ required |
 
@@ -637,8 +440,8 @@ screen already in front of you, for nothing.
 
 | | |
 | --- | --- |
-| **Your computer** | Optional. For the PC app: Windows 10 or 11, a Mac (Intel or Apple Silicon), or a 64-bit Linux desktop |
-| **Your phone** | Any Android 8.0 or newer. Or a 64-bit phone running postmarketOS with Plasma Mobile, on a USB cable (new, tested on one phone so far) |
+| **Your computer** | Optional. For the PC app: Windows 10 or 11 (64-bit) |
+| **Your phone** | Any Android 8.0 or newer |
 | **A cable** | None for the phone alone. For the PC app: a USB data cable or Wi-Fi. For a monitor: compatible video output and an adapter |
 | **Root** | No |
 | **An account** | No |
@@ -648,14 +451,9 @@ screen already in front of you, for nothing.
 
 | Your machine | File |
 | --- | --- |
-| Windows | `..._windows_x64-setup.exe` (installer) or `..._windows_x64_portable.zip` |
-| Mac, Apple Silicon (M1 or newer) | `..._macos_apple-silicon.dmg` |
-| Mac, Intel | `..._macos_intel.dmg` |
-| Linux — Ubuntu, Debian, Mint | `..._linux_amd64.deb` |
-| Linux — Fedora, openSUSE | `..._linux_x86_64.rpm` |
-| Any other Linux | `..._linux_amd64.AppImage` |
-| **Android — standalone launcher** (phone screen, compatible monitor or Samsung DeX) | `OpenAndroidDeX-Launcher-v<version>.apk` |
-| **Just Ubuntu, phone only** | `LinuxOnDroid-v<version>.apk` |
+| Windows 10 / 11 (x64) | `..._windows_x64-setup.exe` (installer) or `..._windows_x64_portable.zip` |
+| **Android — standalone launcher** (phone screen, compatible monitor or Samsung DeX) | `OpenAndroidDeX-Launcher-v<version>.apk` (~1.76 MB pure-Java universal APK) |
+| **Optional Linux, Docker & remote access on phone** | `BetterPhoneLink-Linux.apk` from [BetterPhoneLink-Linux releases](https://github.com/ios7jbpro/BetterPhoneLink-Linux/releases/latest) (or installed on demand from BetterPhoneLink on Windows) |
 
 ---
 
@@ -724,30 +522,14 @@ misbehaves please
 </details>
 
 <details>
-<summary><b>My Mac says the app is damaged or will not open it.</b></summary>
+<summary><b>Can I use the Ubuntu / Docker / remote part without a computer?</b></summary>
 
-That is macOS being careful about apps that have not paid Apple's notarisation
-fee. Open Terminal and paste this once:
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Open Android DeX.app"
-```
-
-Then open it normally. macOS may also ask for Local Network permission, which is
-for Wi-Fi connections, and Accessibility, which is only used for full screen
-(the button, and the F11 and Esc keys). USB needs neither.
-</details>
-
-<details>
-<summary><b>Can I use the Ubuntu part without a computer?</b></summary>
-
-Yes. That is what the separate **LinuxOnDroid** download on the
-[releases page](https://github.com/dotnetdreamer/open-android-dex/releases/latest)
-is for. About 1 MB, installed on the phone. Tap the icon, then **Start Linux**,
-and Ubuntu fills the screen. No cable and no desktop app.
-
-If you install both, they keep their own separate copies of Ubuntu, because
-Android does not let one app read another's files. That means two downloads.
+Yes. Install `BetterPhoneLink-Linux.apk` (`com.ccrstech.linuxondroid`) from the
+[BetterPhoneLink-Linux releases page](https://github.com/ios7jbpro/BetterPhoneLink-Linux/releases/latest)
+directly on your phone — no cable and no desktop app required. When connected to
+BetterPhoneLink on Windows, you can also install or update the exact same APK on
+demand from the Apps tab's **Linux** tile or **Install / Update Linux on phone**
+in the menu.
 </details>
 
 <details>
@@ -805,9 +587,7 @@ what happened, so attach that to an issue.
 The plain log lives here if you want to read it yourself:
 
 ```
-Windows   %LOCALAPPDATA%\com.ccrstech.openandroiddex\logs\open-android-dex.log
-macOS     ~/Library/Logs/com.ccrstech.openandroiddex/open-android-dex.log
-Linux     ~/.local/share/com.ccrstech.openandroiddex/logs/open-android-dex.log
+%LOCALAPPDATA%\com.betterphonelink\logs\BetterPhoneLink.log
 ```
 </details>
 
@@ -818,57 +598,71 @@ Linux     ~/.local/share/com.ccrstech.openandroiddex/logs/open-android-dex.log
 <details>
 <summary><b>Building it yourself, and how the project is laid out</b></summary>
 
-**You will need:** Node 20 or newer, Rust (stable), JDK 17 or newer, and the
-Android SDK (platforms `android-35` and `android-36`, build tools with `d8`),
-with `ANDROID_HOME` and `JAVA_HOME` set. Windows also needs VS Build Tools with
-the C++ workload. macOS needs the Xcode command line tools.
+**You will need (Windows 10/11):** Node 20 or newer, Rust (stable), VS Build
+Tools with the C++ workload, JDK 17 or newer, and the Android SDK (platform
+`android-36`, build-tools with `d8` and `aidl`), with `ANDROID_HOME` and
+`JAVA_HOME` set.
 
-```bash
+```powershell
 cd open-android-dex-tauri
 npm install
 npm run tauri dev
 ```
 
-`npm run tauri dev` is **the** way to run this. It rebuilds both phone side
-payloads, deploys them, and applies permissions in the order that matters.
-Hand launching scrcpy or sideloading the APK skips all of that.
+`npm run tauri dev` is **the** way to run this. It runs `npm run apk`
+(`scripts/build-launcher-apk.mjs`) to build and stage the phone-side payloads
+(`openandroiddex-launcher.apk`, `openandroiddex-wmd.dex`, and patched
+`scrcpy-server`), deploys them, and applies permissions in the order that
+matters. Hand launching scrcpy or sideloading the APK skips all of that.
 
-```bash
-npm run tauri build     # Windows -> bundle/nsis/ ; macOS -> bundle/{macos,dmg}/
-npm run apk             # phone side payloads only
-cargo test              # from src-tauri/
+```powershell
+npm run tauri build     # Windows NSIS installer -> src-tauri/target/release/bundle/nsis/
+npm run apk             # phone-side payloads only (SHA-256 cached)
+cargo test              # from open-android-dex-tauri/src-tauri/
 
-# The two phone apps on their own, from openandroiddex-launcher/
-./gradlew :app:assembleDebug          # the launcher, sideloadable
-./gradlew :linuxapp:assembleDebug     # LinuxOnDroid
+# The launcher APK on its own, from openandroiddex-launcher/
+.\gradlew.bat :app:assembleDebug      # ~1.76 MB pure-Java universal APK
 
-# The Play builds of the same two. Needs the release key — see
-# openandroiddex-launcher/release-signing.gradle for the four variables, and
-# .github/workflows/android.yml for the workflow that does this in CI.
-./gradlew :app:bundleRelease :linuxapp:bundleRelease
+# Play / release-signed build. Needs the release key — see
+# openandroiddex-launcher/release-signing.gradle and .github/workflows/android.yml.
+.\gradlew.bat :app:bundleRelease
 
-# Frontend only work, no JDK or Android SDK needed:
-SKIP_LAUNCHER_APK=1 SKIP_WMD_DEX=1 npm run tauri dev
+# Build-pipeline overrides for scripts/build-launcher-apk.mjs:
+#   FORCE_REBUILD=1       ignore SHA-256 input stamps and rebuild every enabled leg
+#   SKIP_LAUNCHER_APK=1   skip :app:assembleDebug
+#   SKIP_WMD_DEX=1        skip openandroiddex-wmd.dex
+#   SKIP_SCRCPY_SERVER=1  skip patched scrcpy-server
+# Example — frontend-only work, no JDK or Android SDK needed:
+$env:SKIP_LAUNCHER_APK="1"; $env:SKIP_WMD_DEX="1"; $env:SKIP_SCRCPY_SERVER="1"
+npm run tauri dev
 
 # Raise the log level (default: debug)
-OADX_LOG=trace npm run tauri dev
+$env:OADX_LOG="trace"; npm run tauri dev
 ```
+
+**Build pipeline optimizations:**
+
+- `open-android-dex-tauri/src-tauri/Cargo.toml` sets `[lib] crate-type = ["rlib"]`,
+  uses `[profile.dev]` `debug = "line-tables-only"` (with `debug = 0` for
+  dependencies), and strips release symbols (`debug = false`, `strip = "symbols"`,
+  `opt-level = "s"`).
+- `open-android-dex-tauri/src-tauri/.cargo/config.toml` links Windows MSVC
+  targets with rustc's bundled `rust-lld` linker.
+- `openandroiddex-launcher/gradle.properties` enables Gradle caching,
+  parallelism, VFS watching, and the configuration cache.
+- `open-android-dex-tauri/scripts/build-launcher-apk.mjs` hashes each payload's
+  inputs (SHA-256, stored in `.cache/apk-build-stamps.json`) so unchanged APK,
+  WMD, and `scrcpy-server` legs are skipped in milliseconds.
 
 A fresh clone has an empty `src-tauri/resources/bin/`. Unpack the matching
-scrcpy release into it, flattened, for a local bundle. Its client draws the
-pointer as an arrow everywhere; the release build's resize arrows over window
-edges come from scrcpy's client built with our patch, which
-`openandroiddex-scrcpy/build-client.sh <linux-x86_64|win64|macos-aarch64|macos-x86_64>`
-builds (meson, ninja, cmake and nasm; the script says the rest) and every
-`npm run tauri dev` after it stages. Rebuilding the native prebuilts is rarely
-needed and requires Docker:
+Windows `scrcpy-win64` release into it, flattened, for a local bundle. Its
+client draws the pointer as an arrow everywhere; the release build's resize
+arrows over window edges come from scrcpy's Windows client built with our
+patches (`openandroiddex-scrcpy/build-client.sh win64`, cross-built on Linux)
+and staged automatically by `npm run apk` when present.
 
-```bash
-bash openandroiddex-linux/proot/build.sh    # libproot.so, libloader*.so
-bash openandroiddex-docker/qemu/build.sh    # libqemu.so
-```
-
-**Releasing.** One dispatch versions everything, builds it and cuts the release:
+**Releasing.** One dispatch versions everything, builds the Windows installer,
+portable zip, and standalone launcher APK, and cuts the release:
 
 ```bash
 gh workflow run desktop.yml -f bump=patch      # or -f version=0.4.0, or -f dry_run=true
@@ -876,7 +670,7 @@ gh workflow run desktop.yml -f bump=patch      # or -f version=0.4.0, or -f dry_
 
 **Testing a branch on Windows.** Tick "Windows portable only" (or pass the flag)
 for a quick build of just the portable zip, downloadable from the run's page for
-two weeks — no installer, no macOS or Linux, no version bump, no release:
+two weeks — no installer, no version bump, no release:
 
 ```bash
 gh workflow run desktop.yml --ref <branch> -f windows_portable_only=true
@@ -886,16 +680,14 @@ gh workflow run desktop.yml --ref <branch> -f windows_portable_only=true
 
 | Path | What it is |
 | --- | --- |
-| [open-android-dex-tauri/](open-android-dex-tauri/) | The PC app. Tauri v2 (Rust) plus React 19, TypeScript, Vite and Tailwind v4 |
-| [openandroiddex-launcher/](openandroiddex-launcher/) | The desktop shell that runs on the phone. Everything you see |
-| [openandroiddex-wmd/](openandroiddex-wmd/) | The small window daemon that moves and resizes app windows |
-| [openandroiddex-linux/](openandroiddex-linux/) | Ubuntu provisioning and runtime scripts |
-| [openandroiddex-remote/](openandroiddex-remote/) | Remote access: SSH into the phone's Linux, or open its desktop, from any network. Rust, both ends — the phone's daemon and the computer's side |
-| [openandroiddex-docker/](openandroiddex-docker/) | The Alpine VM scripts and QEMU build |
-| [openandroiddex-signal/](openandroiddex-signal/) | Optional relay for reaching a phone from anywhere. One Node file with no dependencies |
-| [test/](test/) | End to end checks that run without a phone |
+| [open-android-dex-tauri/](open-android-dex-tauri/) | The Windows PC app. Tauri v2 (Rust) plus React 19, TypeScript, Vite and Tailwind v4 |
+| [openandroiddex-launcher/](openandroiddex-launcher/) | The pure-Java universal desktop launcher (`:app`, ~1.76 MB) that runs on the phone |
+| [openandroiddex-wmd/](openandroiddex-wmd/) | The small uid-2000 window daemon that moves and resizes app windows |
+| [openandroiddex-scrcpy/](openandroiddex-scrcpy/) | Our patches and build scripts for `scrcpy-server` and Windows `scrcpy.exe` |
+| [test/](test/) | Host- and device-side checks for the Windows + Android stack |
 | [doc/](doc/) | Design records explaining why things are built the way they are. **Read these before changing window management** |
 | [.agents/AGENTS.md](.agents/AGENTS.md) | Rules for AI coding agents and contributors |
+| [BetterPhoneLink-Linux](https://github.com/ios7jbpro/BetterPhoneLink-Linux) | Separate public repository for the optional on-phone Linux, Docker, Remote, and WebRTC stack (`BetterPhoneLink-Linux.apk`) |
 
 Contributions are welcome. Please read the relevant record in [doc/](doc/)
 first, because several decisions there look arbitrary until you see what was
@@ -908,10 +700,10 @@ measured.
 
 Copyright © 2026
 
-Open Android DeX is free software under the **GNU General Public License v3.0
-or later**. See [LICENSE](LICENSE). It ships alongside independent third party
-software that keeps its own licences, including scrcpy, adb, QEMU, proot and
-FFmpeg. See [COPYRIGHT](COPYRIGHT) and
+Open Android DeX and BetterPhoneLink are free software under the **GNU General
+Public License v3.0 or later**. See [LICENSE](LICENSE). It ships alongside
+independent third-party software that keeps its own licences, including scrcpy,
+adb, FFmpeg, dav1d, SDL3, libusb, and gilrs. See [COPYRIGHT](COPYRIGHT) and
 [THIRD_PARTY_LICENSES.md](open-android-dex-tauri/src-tauri/resources/THIRD_PARTY_LICENSES.md).
 
 <div align="center">
