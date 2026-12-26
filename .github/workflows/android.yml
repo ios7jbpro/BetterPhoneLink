@@ -1,20 +1,19 @@
-# The two phone apps, built and shipped WITHOUT the desktop.
+# The launcher phone app, built and shipped WITHOUT the desktop.
 #
-# desktop.yml builds the same two modules, but for the desktop's purposes: a
-# debug-signed launcher that goes inside the installer and is pushed over adb,
-# and a debug-signed LinuxOnDroid attached to the desktop release for
-# sideloading. That channel is not a distribution channel Play will accept —
-# Play rejects a debug-signed upload outright, and the debug key here is the
-# well-known Android one (see app/build.gradle).
+# desktop.yml builds the same module, but for the desktop's purposes: a
+# debug-signed launcher that goes inside the installer and is pushed over adb.
+# That channel is not a distribution channel Play will accept — Play rejects a
+# debug-signed upload outright, and the debug key here is the well-known Android
+# one (see app/build.gradle).
 #
 # So this workflow is the OTHER channel, and it exists because the launcher is
 # worth having on a phone that never meets the PC app: plug the phone into a
 # monitor over HDMI (or open Samsung DeX), and the launcher is the desktop —
-# taskbar, app drawer, freeform windows, Linux, the lot. Nothing in it needs a
-# cable to a computer except the wmd daemon, and the features that need wmd
-# degrade to One UI's own window chrome rather than failing.
+# taskbar, app drawer, freeform windows, the lot. Nothing in it needs a cable
+# to a computer except the wmd daemon, and the features that need wmd degrade
+# to One UI's own window chrome rather than failing.
 #
-# What it produces, per app:
+# What it produces:
 #   .aab  — the Play upload. Required for anything new on Play since 2021.
 #   .apk  — the same build as an installable file, so the exact bytes that went
 #           to Play can be put on a phone and tried before the review starts.
@@ -37,25 +36,13 @@
 # repository and not the runner.
 #
 # Play will not accept an API upload for a package it has never seen: the FIRST
-# release of each app has to be created and uploaded by hand in the Play
+# release of the app has to be created and uploaded by hand in the Play
 # Console. After that this workflow takes over.
-name: Publish Android apps
+name: Publish Android app
 
 on:
   workflow_dispatch:
     inputs:
-      apps:
-        # linuxondroid by default: it is the one app on Play. The launcher
-        # still targets API 35 and Play has refused new apps and updates below
-        # API 36 since 31 August 2026, so "both" would fail at the launcher's
-        # Play upload, which runs first, before LinuxOnDroid's ever starts.
-        description: "Which app(s) to build"
-        type: choice
-        options:
-          - both
-          - launcher
-          - linuxondroid
-        default: linuxondroid
       version:
         description: "Version (e.g. 0.3.19) — blank uses what app/build.gradle already says"
         type: string
@@ -107,8 +94,8 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # android-36 is compileSdk for both modules; build-tools carries the
-          # apksigner and aapt2 the verification step below uses.
+          # android-36 is compileSdk; build-tools carries the apksigner and
+          # aapt2 the verification step below uses.
           packages: "platforms;android-36 build-tools;35.0.0"
 
       - name: Setup Gradle
@@ -156,8 +143,6 @@ jobs:
 
           # The working tree only — nothing is committed or tagged here.
           # desktop.yml owns the version in git; this workflow publishes it.
-          # :linuxapp reads its version out of :app, so this one file covers
-          # both APKs.
           sed -i "s/^ *versionCode .*/        versionCode $VCODE/" "$GRADLE"
           sed -i "s/^ *versionName \".*\"/        versionName \"$VERSION\"/" "$GRADLE"
           grep -E '^ *version(Code|Name) ' "$GRADLE"
@@ -193,7 +178,7 @@ jobs:
           #
           # The password goes in on stdin, not as -storepass: a command line is
           # readable from any other process on the machine, and this one holds
-          # the key to every future update of both apps.
+          # the key to every future update of the app.
           if ! keytool -list -keystore "$KS" -alias "$KEY_ALIAS" <<< "$KEYSTORE_PASSWORD" > /dev/null 2>&1; then
             echo "::error title=Release key unusable::The keystore did not open with alias '$KEY_ALIAS'. One of ANDROID_KEYSTORE_BASE64 (not a keystore, or truncated), ANDROID_KEYSTORE_PASSWORD (wrong) or ANDROID_KEY_ALIAS (not in this keystore) is wrong."
             exit 1
@@ -203,90 +188,58 @@ jobs:
       - name: Build signed AAB + APK
         working-directory: openandroiddex-launcher
         env:
-          # Read by release-signing.gradle, which both modules apply.
+          # Read by release-signing.gradle.
           OADEX_KEYSTORE: ${{ steps.key.outputs.path }}
           OADEX_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           OADEX_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           OADEX_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          APPS: ${{ inputs.apps }}
         run: |
           set -euo pipefail
-          TASKS=""
-          case "$APPS" in
-            both|launcher)     TASKS="$TASKS :app:bundleRelease :app:assembleRelease" ;;
-          esac
-          case "$APPS" in
-            both|linuxondroid) TASKS="$TASKS :linuxapp:bundleRelease :linuxapp:assembleRelease" ;;
-          esac
-          echo "gradle tasks:$TASKS"
-          ./gradlew --no-daemon --console=plain $TASKS
+          ./gradlew --no-daemon --console=plain :app:bundleRelease :app:assembleRelease
 
       - name: Verify what was built
         working-directory: openandroiddex-launcher
         env:
-          APPS: ${{ inputs.apps }}
           EXPECT_CODE: ${{ steps.v.outputs.version_code }}
           EXPECT_NAME: ${{ steps.v.outputs.version }}
         run: |
           set -euo pipefail
           BT="$ANDROID_HOME/build-tools/35.0.0"
 
-          check() {
-            local apk="$1" expect_pkg="$2"
-            echo "── $apk"
+          apk="app/build/outputs/apk/release/app-release.apk"
+          expect_pkg="com.ccrstech.openandroiddex.launcher"
+          echo "── $apk"
 
-            # Signed, and signed with the release key rather than left as
-            # app-release-unsigned.apk. apksigner exits non-zero on an unsigned
-            # or broken APK, which is the assertion.
-            "$BT/apksigner" verify --print-certs "$apk" | grep -E 'certificate (DN|SHA-256 digest)'
+          # Signed, and signed with the release key rather than left as
+          # app-release-unsigned.apk. apksigner exits non-zero on an unsigned
+          # or broken APK, which is the assertion.
+          "$BT/apksigner" verify --print-certs "$apk" | grep -E 'certificate (DN|SHA-256 digest)'
 
-            local badging
-            badging="$("$BT/aapt2" dump badging "$apk")"
-            echo "$badging" | grep -E "^package:|^application-label:"
+          badging="$("$BT/aapt2" dump badging "$apk")"
+          echo "$badging" | grep -E "^package:|^application-label:"
 
-            # The three ways a release build can be wrong in a way Play notices
-            # only after you have burned a review cycle on it.
-            echo "$badging" | grep -q "name='$expect_pkg'" \
-              || { echo "::error::$apk is not $expect_pkg"; exit 1; }
-            echo "$badging" | grep -q "versionCode='$EXPECT_CODE' versionName='$EXPECT_NAME'" \
-              || { echo "::error::$apk is not $EXPECT_NAME ($EXPECT_CODE)"; exit 1; }
-            if echo "$badging" | grep -q "application-debuggable"; then
-              echo "::error::$apk is debuggable — Play refuses debuggable uploads"
-              exit 1
-            fi
-          }
-
-          case "${APPS}" in
-            both|launcher)
-              check app/build/outputs/apk/release/app-release.apk \
-                    com.ccrstech.openandroiddex.launcher ;;
-          esac
-          case "${APPS}" in
-            both|linuxondroid)
-              check linuxapp/build/outputs/apk/release/linuxapp-release.apk \
-                    com.dotnetdreamer.linuxondroid ;;
-          esac
+          # The three ways a release build can be wrong in a way Play notices
+          # only after you have burned a review cycle on it.
+          echo "$badging" | grep -q "name='$expect_pkg'" \
+            || { echo "::error::$apk is not $expect_pkg"; exit 1; }
+          echo "$badging" | grep -q "versionCode='$EXPECT_CODE' versionName='$EXPECT_NAME'" \
+            || { echo "::error::$apk is not $EXPECT_NAME ($EXPECT_CODE)"; exit 1; }
+          if echo "$badging" | grep -q "application-debuggable"; then
+            echo "::error::$apk is debuggable — Play refuses debuggable uploads"
+            exit 1
+          fi
 
       - name: Stage artifacts under their download names
         env:
-          APPS: ${{ inputs.apps }}
           V: ${{ steps.v.outputs.version }}
         run: |
           set -euo pipefail
           mkdir -p dist
           O=openandroiddex-launcher
           # cp, not cp -f with a wildcard: a missing build must fail the job
-          # here rather than produce an upload with one app quietly absent.
-          case "$APPS" in
-            both|launcher)
-              cp "$O/app/build/outputs/bundle/release/app-release.aab" "dist/OpenAndroidDeX-Launcher-v$V.aab"
-              cp "$O/app/build/outputs/apk/release/app-release.apk"    "dist/OpenAndroidDeX-Launcher-v$V.apk" ;;
-          esac
-          case "$APPS" in
-            both|linuxondroid)
-              cp "$O/linuxapp/build/outputs/bundle/release/linuxapp-release.aab" "dist/LinuxOnDroid-v$V.aab"
-              cp "$O/linuxapp/build/outputs/apk/release/linuxapp-release.apk"    "dist/LinuxOnDroid-v$V.apk" ;;
-          esac
+          # here rather than produce an upload with the app quietly absent.
+          cp "$O/app/build/outputs/bundle/release/app-release.aab" "dist/OpenAndroidDeX-Launcher-v$V.aab"
+          cp "$O/app/build/outputs/apk/release/app-release.apk"    "dist/OpenAndroidDeX-Launcher-v$V.apk"
           ls -l dist
 
       - uses: actions/upload-artifact@v4
@@ -315,33 +268,20 @@ jobs:
           fi
 
       - name: Upload the launcher to Play
-        if: ${{ steps.gate.outputs.play == 'yes' && inputs.apps != 'linuxondroid' }}
+        if: ${{ steps.gate.outputs.play == 'yes' }}
         # Pinned to a commit, not the mutable @v1 tag. This is the only
         # third-party action in this repository that is handed a
-        # long-lived credential — a Play service-account key that can
-        # publish to both listings — and a tag can be repointed at new
-        # code by anyone who controls that repository. A SHA cannot.
+        # long-lived credential — a Play service-account key — and a tag can be
+        # repointed at new code by anyone who controls that repository. A SHA
+        # cannot.
         # (= v1, 2026-04-21. Re-resolve and bump deliberately when
         # updating: `gh api repos/r0adkll/upload-google-play/git/ref/tags/v1`.)
         uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.ccrstech.openandroiddex.launcher
-          # The AAB, not the APK. Play splits it per ABI and per density, which
-          # matters more here than anywhere: this app carries two ABIs of
-          # prebuilt native code and a device needs exactly one of them.
+          # The AAB, not the APK. Play splits it per ABI and per density.
           releaseFiles: dist/OpenAndroidDeX-Launcher-v${{ steps.v.outputs.version }}.aab
-          track: ${{ inputs.play_track }}
-          status: ${{ inputs.play_status }}
-
-      - name: Upload LinuxOnDroid to Play
-        if: ${{ steps.gate.outputs.play == 'yes' && inputs.apps != 'launcher' }}
-        # Same pinned commit as the launcher upload above.
-        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
-          packageName: com.dotnetdreamer.linuxondroid
-          releaseFiles: dist/LinuxOnDroid-v${{ steps.v.outputs.version }}.aab
           track: ${{ inputs.play_track }}
           status: ${{ inputs.play_status }}
 
@@ -356,8 +296,7 @@ jobs:
             echo
             echo "| App | Package | Play |"
             echo "| --- | --- | --- |"
-            echo "| Open Android DeX (launcher) | \`com.ccrstech.openandroiddex.launcher\` | ${{ steps.gate.outputs.play == 'yes' && inputs.apps != 'linuxondroid' && inputs.play_track || '—' }} |"
-            echo "| LinuxOnDroid | \`com.dotnetdreamer.linuxondroid\` | ${{ steps.gate.outputs.play == 'yes' && inputs.apps != 'launcher' && inputs.play_track || '—' }} |"
+            echo "| Open Android DeX (launcher) | \`com.ccrstech.openandroiddex.launcher\` | ${{ steps.gate.outputs.play == 'yes' && inputs.play_track || '—' }} |"
             echo
-            echo "Signed .aab and .apk for both are attached to this run as \`android-play-v$V\`."
+            echo "Signed .aab and .apk are attached to this run as \`android-play-v$V\`."
           } >> "$GITHUB_STEP_SUMMARY"

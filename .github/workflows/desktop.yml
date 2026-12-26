@@ -1,10 +1,10 @@
 name: Build Desktop
 
 # Run from main, this cuts a release. Run from any other branch — or as a dry
-# run on main — it is a TEST BUILD: every installer is built from that exact
-# commit and left on the run as an artifact to download, and nothing is
-# versioned, tagged or released. "Windows portable only" is a quicker test
-# build still: just the Windows portable zip, no installer, no macOS or Linux.
+# run on main — it is a TEST BUILD: the Windows installers and Android APK are
+# built from that exact commit and left on the run as artifacts to download,
+# and nothing is versioned, tagged or released. "Windows portable only" is a
+# quicker test build still: just the Windows portable zip, no installer.
 run-name: >-
   ${{ (github.ref_name != 'main' || inputs.dry_run || inputs.windows_portable_only) && format('Test build: {0}', github.ref_name) || 'Release' }}
 
@@ -28,7 +28,7 @@ on:
         type: boolean
         default: false
       windows_portable_only:
-        description: "Windows portable only — a quick test build of the chosen branch: just the portable .zip, as an artifact (no installer, no macOS/Linux, no version bump, no release)"
+        description: "Windows portable only — a quick test build of the chosen branch: just the portable .zip, as an artifact (no installer, no version bump, no release)"
         type: boolean
         default: false
 
@@ -44,19 +44,13 @@ permissions:
   contents: write
 
 env:
-  # Every scrcpy release bundles adb alongside it, on both platforms, which is
-  # why this one pin covers both of the binaries the app spawns. Keep in sync
-  # with open-android-dex-tauri/src-tauri/resources/THIRD_PARTY_LICENSES.md —
-  # the "Verify bundled binaries" steps below enforce that.
-  #
-  # One version, four assets, four checksums: the Windows zip and the Linux
-  # tarball here, and the two macOS tarballs on the build-macos matrix (a matrix
-  # leg cannot read a workflow-level env key that varies by leg — which is why
-  # only the two single-arch platforms can be named at this level). All four are
-  # the values from the release's own SHA256SUMS.txt.
+  # Every scrcpy release bundles adb alongside it, which is why this one pin
+  # covers both of the binaries the app spawns. Keep in sync with
+  # open-android-dex-tauri/src-tauri/resources/THIRD_PARTY_LICENSES.md — the
+  # "Verify bundled binaries" step below enforces that. Value from the
+  # release's own SHA256SUMS.txt.
   SCRCPY_VERSION: "5.0.1"
   SCRCPY_SHA256_WIN64: "b12a2c4ee8be317422451fc7dcf8ee20a71b5ea7ef9ad73ddd825a25316227a5"
-  SCRCPY_SHA256_LINUX64: "9f969d30cc574816077edecda65719c1c70b0aee1df1ba5fa00779ac07b8fd6e"
 
 jobs:
   version:
@@ -126,8 +120,8 @@ jobs:
           # name is the one cargo would write; the grep fails the release if
           # the lockfile's shape ever stops matching.
           LOCK=open-android-dex-tauri/src-tauri/Cargo.lock
-          sed -i "/^name = \"open-android-dex-tauri\"$/{n;s/^version = \".*\"/version = \"$VERSION\"/}" "$LOCK"
-          grep -A1 '^name = "open-android-dex-tauri"$' "$LOCK" | grep -qx "version = \"$VERSION\""
+          sed -i "/^name = \"betterphonelink\"$/{n;s/^version = \".*\"/version = \"$VERSION\"/}" "$LOCK"
+          grep -A1 '^name = "betterphonelink"$' "$LOCK" | grep -qx "version = \"$VERSION\""
 
           # The launcher APK. versionName is what the phone reports for the
           # on-device half of the product, and versionCode is the number Android
@@ -216,35 +210,16 @@ jobs:
         # then refused to install over the previous one
         # (INSTALL_FAILED_UPDATE_INCOMPATIBLE). Keep the signingConfig in
         # app/build.gradle intact or releases stop being upgradable again.
-        run: ./gradlew --no-daemon assembleDebug
-
-      - name: Build the standalone LinuxOnDroid APK
-        # Release assets only: a portable-only build ships nothing but the
-        # Windows zip, so it skips this and the two steps that publish the APKs.
-        if: ${{ !inputs.windows_portable_only }}
-        working-directory: openandroiddex-launcher
-        # The same sources as the launcher behind a three-component manifest —
-        # see linuxapp/build.gradle. It ships as a release asset of its own, for
-        # people who want Ubuntu on the phone and no desktop: nothing about the
-        # container ever needed the PC, and this proves it by leaving the PC out.
-        #
-        # Debug for the same reason as the step above (release has no
-        # signingConfig), and with the SAME committed key, which is what lets a
-        # phone hold this and the launcher at once — two package names signed
-        # alike collide over nothing.
-        run: ./gradlew --no-daemon :linuxapp:assembleDebug
+        run: ./gradlew --no-daemon :app:assembleDebug
 
       - name: Build wmd daemon dex
         # openandroiddex-wmd is not an Android project — javac + d8 straight to
         # a single dex, loaded by app_process at uid 2000, so it has its own
         # build script rather than Gradle.
         #
-        # The same script a developer runs (`npm run apk` invokes it on macOS
-        # and Linux; build.cmd is its Windows twin). This step used to be a
-        # third, inlined copy of the same three commands, which meant CI could
-        # drift from local builds silently — now a break in the recipe fails
-        # both at once. It picks up ANDROID_HOME and JAVA_HOME from the two
-        # setup steps above.
+        # The same script a developer runs (`npm run apk` invokes build.cmd on
+        # Windows and build.sh on Linux). It picks up ANDROID_HOME and JAVA_HOME
+        # from the two setup steps above.
         working-directory: openandroiddex-wmd
         run: ./build.sh
 
@@ -274,7 +249,7 @@ jobs:
 
       - name: Stage payloads under their shipped names
         # cp fails the job loudly if any build silently produced nothing. The
-        # server is staged under the release's own name, so each platform job's
+        # server is staged under the release's own name, so build-windows'
         # download of these payloads into resources/bin replaces the release's
         # server with ours.
         run: |
@@ -292,20 +267,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      - name: Stage the two phone apps under their download names
+      - name: Stage standalone phone APK under its download name
         if: ${{ !inputs.windows_portable_only }}
-        # The SAME two APKs the steps above already built, copied a second time
-        # under a version-stamped name because these copies are downloaded BY
+        # The same APK the step above already built, copied a second time
+        # under a version-stamped name because this copy is downloaded BY
         # HAND from the releases page. The one staged into payloads/ is a build
-        # input for the installer; these are the thing being published.
+        # input for the installer; this is the thing being published.
         #
-        # The launcher is here for the phone that never meets the PC app: on a
-        # monitor over HDMI, or in Samsung DeX, the launcher IS the desktop —
-        # taskbar, app drawer, freeform windows, Linux. The only part that wants
-        # the cable is the wmd daemon behind the custom titlebars, and without
-        # it One UI's own window chrome takes over rather than nothing working.
-        #
-        # Both carry the committed debug key (app/debug.keystore), which is
+        # Carries the committed debug key (app/debug.keystore), which is
         # deliberate and is what makes this channel coherent: sideload the
         # launcher from here, plug in the desktop app later, and its `install -r`
         # is a plain update instead of a signature conflict that uninstalls the
@@ -317,8 +286,6 @@ jobs:
           V="${{ needs.version.outputs.label }}"
           cp openandroiddex-launcher/app/build/outputs/apk/debug/app-debug.apk \
              "standalone/OpenAndroidDeX-Launcher-v$V.apk"
-          cp openandroiddex-launcher/linuxapp/build/outputs/apk/debug/linuxapp-debug.apk \
-             "standalone/LinuxOnDroid-v$V.apk"
           ls -l standalone
 
       - uses: actions/upload-artifact@v4
@@ -336,96 +303,47 @@ jobs:
           retention-days: ${{ needs.version.outputs.publish != 'true' && 14 || 0 }}
 
   scrcpy-client:
-    # scrcpy's client — the program on the computer — with
-    # openandroiddex-scrcpy/pointer-shapes.patch: the desktop window's cursor takes
-    # the shape the phone asks for, a double arrow over a window's resize edge
-    # (doc/window-resize.md, issue #5). The stock client cannot be told a cursor,
-    # and nothing outside its process can set one the same way on every system.
-    # Built by upstream's own release scripts (build-client.sh runs them), on the
-    # runners and with the tools upstream's release.yml uses for each target; each
-    # platform job below lays the one executable over the release it downloads.
-    # Cached on everything that decides the binary, so a run that changed none of
+    # scrcpy's Windows client — with openandroiddex-scrcpy/pointer-shapes.patch:
+    # the desktop window's cursor takes the shape the phone asks for, a double
+    # arrow over a window's resize edge (doc/window-resize.md, issue #5).
+    # Cross-built with MinGW on Ubuntu, as upstream's Windows release is, and
+    # cached on everything that decides the binary so a run that changed none of
     # it restores it in seconds instead of building SDL and FFmpeg again.
     needs: [version]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - target: linux-x86_64
-            # Upstream's own Linux runner: its glibc is older than ubuntu-24.04's,
-            # so the client runs everywhere the app does.
-            runner: ubuntu-22.04
-          - target: win64
-            # Cross-built with MinGW, as upstream's Windows release is.
-            runner: ubuntu-latest
-          - target: macos-aarch64
-            runner: macos-latest
-          - target: macos-x86_64
-            # Upstream's dependency scripts build for the machine they run on.
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
-    env:
-      # A portable-only build wants the Windows client and nothing else.
-      WANTED: ${{ (!inputs.windows_portable_only || matrix.target == 'win64') && '1' || '0' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        if: env.WANTED == '1'
         with:
           ref: ${{ needs.version.outputs.publish == 'true' && format('refs/tags/v{0}', needs.version.outputs.version) || github.sha }}
 
       - name: Restore a client built from the same source
         id: cache
-        if: env.WANTED == '1'
         uses: actions/cache@v4
         with:
-          path: openandroiddex-scrcpy/build/client/${{ matrix.target }}
-          key: scrcpy-client-v1-${{ matrix.target }}-${{ hashFiles('openandroiddex-scrcpy/build.mjs', 'openandroiddex-scrcpy/build-client.sh', 'openandroiddex-scrcpy/pointer-shapes.patch', 'openandroiddex-scrcpy/hover-leave.patch') }}
-
-      - name: Install the build's tools (Linux)
-        if: env.WANTED == '1' && steps.cache.outputs.cache-hit != 'true' && matrix.target == 'linux-x86_64'
-        # upstream release.yml, build-linux-x86_64
-        run: |
-          sudo apt update
-          sudo apt install -y meson ninja-build nasm ffmpeg libavcodec-dev \
-             libavdevice-dev libavformat-dev libavutil-dev libswresample-dev \
-             libusb-1.0-0 libusb-1.0-0-dev libv4l-dev \
-             libasound2-dev libpulse-dev \
-             libaudio-dev libfribidi-dev libjack-dev libsndio-dev libx11-dev libxext-dev \
-             libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
-             libxkbcommon-dev libdrm-dev libva-dev libgbm-dev libgl1-mesa-dev libgles2-mesa-dev \
-             libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev libudev-dev libthai-dev \
-             libpipewire-0.3-dev libwayland-dev libdecor-0-dev liburing-dev
+          path: openandroiddex-scrcpy/build/client/win64
+          key: scrcpy-client-v1-win64-${{ hashFiles('openandroiddex-scrcpy/build.mjs', 'openandroiddex-scrcpy/build-client.sh', 'openandroiddex-scrcpy/pointer-shapes.patch', 'openandroiddex-scrcpy/hover-leave.patch') }}
 
       - name: Install the build's tools (Windows, cross)
-        if: env.WANTED == '1' && steps.cache.outputs.cache-hit != 'true' && matrix.target == 'win64'
+        if: steps.cache.outputs.cache-hit != 'true'
         # upstream release.yml, build-win64
         run: |
           sudo apt update
           sudo apt install -y meson ninja-build nasm \
              mingw-w64 mingw-w64-tools libz-mingw-w64-dev
 
-      - name: Install the build's tools (macOS)
-        if: env.WANTED == '1' && steps.cache.outputs.cache-hit != 'true' && startsWith(matrix.target, 'macos-')
-        # upstream release.yml, build-macos-*
-        run: brew install meson nasm libiconv zlib automake autoconf libtool
-
       - name: Build scrcpy's client from source, with our patch
-        if: env.WANTED == '1' && steps.cache.outputs.cache-hit != 'true'
-        env:
-          # Upstream's floor for its macOS builds; the app's own is 11.0.
-          MACOSX_DEPLOYMENT_TARGET: "10.13"
+        if: steps.cache.outputs.cache-hit != 'true'
         run: |
           grep -qF "SCRCPY_VERSION = '$SCRCPY_VERSION'" openandroiddex-scrcpy/build.mjs || {
             echo "::error::openandroiddex-scrcpy/build.mjs does not build scrcpy $SCRCPY_VERSION — update it alongside SCRCPY_VERSION"
             exit 1
           }
-          bash openandroiddex-scrcpy/build-client.sh ${{ matrix.target }}
+          bash openandroiddex-scrcpy/build-client.sh win64
 
       - uses: actions/upload-artifact@v4
-        if: env.WANTED == '1'
         with:
-          name: scrcpy-client-${{ matrix.target }}
-          path: openandroiddex-scrcpy/build/client/${{ matrix.target }}/*
+          name: scrcpy-client-win64
+          path: openandroiddex-scrcpy/build/client/win64/*
           if-no-files-found: error
           retention-days: 1
 
@@ -433,18 +351,15 @@ jobs:
     needs: [version, launcher, scrcpy-client]
     runs-on: windows-latest
     env:
-      # tauri.conf.json's beforeBuildCommand rebuilds the launcher APK and the
-      # wmd daemon dex from source, so a local `tauri build` can never ship a
-      # stale one. Here both would fail: this runner has no JDK and no Android
-      # SDK. Both are already built by the `launcher` job above and downloaded
-      # below — skip both halves of the script. (The "Verify bundled binaries"
-      # step guarantees neither can silently go missing.)
+      # tauri.conf.json's beforeBuildCommand rebuilds the launcher APK, the wmd
+      # daemon dex, and scrcpy-server from source so a local `tauri build` can
+      # never ship a stale one. All three are already built by the `launcher`
+      # job above and downloaded below in `phone-payloads` — skip all three
+      # legs here. (The "Verify bundled binaries" step guarantees none can
+      # silently go missing.)
       SKIP_LAUNCHER_APK: "1"
       SKIP_WMD_DEX: "1"
-      # The phone payloads include scrcpy's patched server too, built by the
-      # `launcher` job; a portable-only build takes that one rather than clone
-      # and build scrcpy a second time here. ("0" builds it, as before.)
-      SKIP_SCRCPY_SERVER: ${{ inputs.windows_portable_only && '1' || '0' }}
+      SKIP_SCRCPY_SERVER: "1"
     steps:
       - uses: actions/checkout@v4
         with:
@@ -513,7 +428,7 @@ jobs:
           name: scrcpy-client-win64
           path: open-android-dex-tauri/src-tauri/resources/bin
 
-      - name: Download phone payloads (launcher APK + wmd dex)
+      - name: Download phone payloads (launcher APK + wmd dex + scrcpy-server)
         uses: actions/download-artifact@v4
         with:
           name: phone-payloads
@@ -597,7 +512,7 @@ jobs:
           $zip_name = "Open.Android.DeX_${version}_windows_x64_portable.zip"
 
           New-Item -ItemType Directory -Path portable -Force | Out-Null
-          Copy-Item "$app/target/release/open-android-dex-tauri.exe" portable/
+          Copy-Item "$app/target/release/BetterPhoneLink.exe" portable/
 
           # Each entry is a path under src-tauri ("resources/bin"), laid out the
           # same under portable/, as the installer lays it out beside the exe.
@@ -616,7 +531,7 @@ jobs:
           # Every file those entries hold is in the zip, or the job fails here
           # rather than on a user's machine.
           $src = (Resolve-Path $app).Path
-          $want = @('open-android-dex-tauri.exe') + @(foreach ($r in $resources) {
+          $want = @('BetterPhoneLink.exe') + @(foreach ($r in $resources) {
             Get-ChildItem -LiteralPath (Join-Path $app $r) -Recurse -File |
               ForEach-Object { [System.IO.Path]::GetRelativePath($src, $_.FullName) -replace '\\', '/' }
           })
@@ -629,10 +544,7 @@ jobs:
           Write-Host "${zip_name}: $($entries.Count) entries, all $($want.Count) files present"
 
       # Uploaded, never published: the release is cut once, by the `release`
-      # job, after every platform has finished. Publishing from here is what
-      # this used to do, and it meant the release appeared — and watchers were
-      # emailed — the moment Windows was done, with the Mac builds still
-      # running and nothing to attach.
+      # job, after all build artifacts are in hand.
       - name: Stage release assets
         if: ${{ !inputs.windows_portable_only }}
         shell: pwsh
@@ -673,513 +585,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  build-macos:
-    needs: [version, launcher, scrcpy-client]
-    if: ${{ !inputs.windows_portable_only }}
-    # One image, two Rust targets. macos-latest is Apple Silicon and
-    # cross-compiles the Intel leg happily; building Intel natively would mean
-    # macos-15-intel, the last x86_64 image, which GitHub retires in 2027.
-    runs-on: macos-latest
-    strategy:
-      # Both arches are shipped, so a failure in one should still let the other
-      # be inspected rather than cancelling it.
-      fail-fast: false
-      matrix:
-        include:
-          - target: aarch64-apple-darwin
-            # The download's name for these Macs: Apple's words, not the
-            # CPU's, so nobody has to know aarch64 to pick the right file.
-            label: apple-silicon
-            scrcpy_arch: aarch64
-            # `lipo -archs` spells the same architecture differently from the
-            # scrcpy asset name. Both are needed, so both are written down.
-            lipo_arch: arm64
-            scrcpy_sha256: "33611e51977a8289e2e124b220f727895181ef2eb9060e0987a4dc2db9cf0d6b"
-          - target: x86_64-apple-darwin
-            label: intel
-            scrcpy_arch: x86_64
-            lipo_arch: x86_64
-            scrcpy_sha256: "31a5467a9e907f162b093267cbbab1276b15c6e709c2ea8159566a8d165beb50"
-    env:
-      # Same reasoning as the Windows job: this runner has no JDK and no
-      # Android SDK, and both payloads arrive from the `launcher` job below.
-      SKIP_LAUNCHER_APK: "1"
-      SKIP_WMD_DEX: "1"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.version.outputs.publish == 'true' && format('refs/tags/v{0}', needs.version.outputs.version) || github.sha }}
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: open-android-dex-tauri/package-lock.json
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          # `--target` is only honoured once that target's std is installed,
-          # and x86_64 is not the host here.
-          targets: ${{ matrix.target }}
-
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: open-android-dex-tauri/src-tauri
-          # Keyed per target, or the two legs thrash one shared cache entry.
-          key: ${{ matrix.target }}
-
-      - name: Install frontend dependencies
-        working-directory: open-android-dex-tauri
-        run: npm ci
-
-      # ---- populate src-tauri/resources/bin, exactly as the Windows job does.
-      # The macOS payload is far smaller: the shipped scrcpy links only against
-      # system frameworks (verified with otool -L), so there are no SDL/FFmpeg/
-      # libusb libraries to place beside it.
-      - name: Fetch scrcpy + adb
-        shell: bash
-        env:
-          ARCH: ${{ matrix.scrcpy_arch }}
-          EXPECTED_SHA: ${{ matrix.scrcpy_sha256 }}
-        run: |
-          # GitHub's default is `bash -e`, which is neither -u nor pipefail —
-          # and without pipefail the `shasum | cut` below would swallow a
-          # failing shasum and pass the checksum gate on an empty string.
-          set -euo pipefail
-
-          ver="$SCRCPY_VERSION"
-          bin="open-android-dex-tauri/src-tauri/resources/bin"
-          tgz="$RUNNER_TEMP/scrcpy-macos-$ARCH-v$ver.tar.gz"
-          out="$RUNNER_TEMP/scrcpy"
-          mkdir -p "$bin" "$out"
-
-          url="https://github.com/Genymobile/scrcpy/releases/download/v$ver/scrcpy-macos-$ARCH-v$ver.tar.gz"
-          echo "Downloading $url"
-          # --fail, or a 404 writes its HTML body to the file and the checksum
-          # then reports a mismatch instead of a missing download.
-          curl --fail --location --show-error --silent \
-               --retry 3 --retry-all-errors \
-               --output "$tgz" "$url"
-
-          actual="$(shasum -a 256 "$tgz" | cut -d' ' -f1)"
-          if [ "$actual" != "$EXPECTED_SHA" ]; then
-            echo "::error title=scrcpy checksum mismatch::macos-$ARCH v$ver"
-            echo "  expected $EXPECTED_SHA"
-            echo "  actual   $actual"
-            exit 1
-          fi
-          echo "Checksum OK"
-
-          tar xzf "$tgz" -C "$out"
-          # the tarball nests everything under scrcpy-macos-<arch>-v<ver>/ —
-          # flatten it. `cp -a` and not `cp -R`: only -a keeps the mode bits.
-          cp -a "$out/scrcpy-macos-$ARCH-v$ver/." "$bin/"
-
-          # The man page is not something a .app has anywhere to put, and
-          # shipping it would mean listing it in THIRD_PARTY_LICENSES.md. (The
-          # Windows job drops its .bat/.vbs launcher shims at the same point.)
-          rm -f "$bin/scrcpy.1"
-
-          chmod +x "$bin/adb" "$bin/scrcpy"
-          ls -l "$bin"
-
-      - name: Lay scrcpy's client with pointer shapes over the release's
-        # The scrcpy-client job's build of this same release, for this leg's
-        # architecture, with pointer-shapes.patch.
-        uses: actions/download-artifact@v4
-        with:
-          name: scrcpy-client-macos-${{ matrix.scrcpy_arch }}
-          path: open-android-dex-tauri/src-tauri/resources/bin
-
-      - name: Download phone payloads (launcher APK + wmd dex)
-        uses: actions/download-artifact@v4
-        with:
-          name: phone-payloads
-          path: open-android-dex-tauri/src-tauri/resources/bin
-
-      - name: Verify bundled binaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          bin="open-android-dex-tauri/src-tauri/resources/bin"
-          # upload-artifact keeps no mode bits: the client laid over the release's
-          # arrives without its execute bit.
-          chmod +x "$bin/scrcpy"
-
-          missing=()
-          for f in adb scrcpy scrcpy-server scrcpy.png disconnected.png \
-                   openandroiddex-launcher.apk openandroiddex-wmd.dex; do
-            [ -f "$bin/$f" ] || missing+=("$f")
-          done
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::missing from $bin: ${missing[*]}"
-            exit 1
-          fi
-
-          # Ours, not the release's: the pointer shapes are in it (doc/window-resize.md).
-          grep -aqF "Pointer shapes: read from stdin" "$bin/scrcpy" || {
-            echo "::error::scrcpy is the release's own, not openandroiddex-scrcpy's (no pointer shapes)"
-            exit 1
-          }
-          # …and it starts, where this runner can run it (the Intel leg is cross).
-          if [ "${{ matrix.lipo_arch }}" = "$(uname -m)" ]; then
-            "$bin/scrcpy" --version | grep -qF "scrcpy $SCRCPY_VERSION"
-          fi
-
-          # Two checks the Windows list has no need of. A cleared execute bit
-          # is invisible until the first adb call fails at runtime with a
-          # permission error that names no cause…
-          for f in adb scrcpy; do
-            [ -x "$bin/$f" ] || { echo "::error::$bin/$f is not executable"; exit 1; }
-          done
-          # …and pairing the wrong tarball with this build is invisible until
-          # the app runs on a Mac that cannot execute it. (adb is a universal
-          # binary in both tarballs, so only scrcpy is worth asserting.)
-          archs="$(lipo -archs "$bin/scrcpy")"
-          case " $archs " in
-            *" ${{ matrix.lipo_arch }} "*) ;;
-            *) echo "::error::scrcpy is $archs, expected ${{ matrix.lipo_arch }}"; exit 1 ;;
-          esac
-
-          # Keep the shipped licence notice honest about what is actually bundled.
-          lic="open-android-dex-tauri/src-tauri/resources/THIRD_PARTY_LICENSES.md"
-          grep -qF "scrcpy $SCRCPY_VERSION" "$lic" || {
-            echo "::error::THIRD_PARTY_LICENSES.md does not mention scrcpy $SCRCPY_VERSION — update it alongside SCRCPY_VERSION"
-            exit 1
-          }
-
-          ls -l "$bin"
-
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # No RUSTFLAGS here. The Windows job's `+crt-static` statically links
-          # the MSVC runtime; on Apple targets the flag is silently ignored
-          # (there is no static libSystem), and setting it anyway would both
-          # state something untrue and partition the Rust cache.
-        with:
-          projectPath: open-android-dex-tauri
-          tauriScript: npx tauri
-          # `--bundles` overrides tauri.conf.json's Windows-only ["nsis"].
-          # tauri.macos.conf.json sets the same pair, so this is belt and
-          # braces — and it is what documents the intent at the call site.
-          args: --target ${{ matrix.target }} --bundles app,dmg
-
-      - name: Stage release assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          V="${{ needs.version.outputs.label }}"
-          # `--target` moves the whole tree under the triple.
-          B="open-android-dex-tauri/src-tauri/target/${{ matrix.target }}/release/bundle"
-          mkdir -p dist
-          # Renamed from the bundler's own ..._aarch64.dmg to the shape every
-          # platform publishes (see the Windows job). cp refuses two sources
-          # for one file name, so a stray second .dmg fails here.
-          cp "$B"/dmg/*.dmg "dist/Open.Android.DeX_${V}_macos_${{ matrix.label }}.dmg"
-          # ditto, never `zip -r`: it is the only archiver that round-trips a
-          # .app with its symlinks, resource forks and code signature intact.
-          # (The .dmg needs no such care — it is an opaque filesystem image.)
-          ditto -c -k --keepParent --sequesterRsrc \
-            "$B/macos/Open Android DeX.app" \
-            "dist/Open.Android.DeX_${V}_macos_${{ matrix.label }}.app.zip"
-          ls -l dist
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ needs.version.outputs.publish == 'true' && format('release-macos-{0}', matrix.label) || format('Open.Android.DeX_{0}_macos-{1}', needs.version.outputs.label, matrix.label) }}
-          path: dist/*
-          if-no-files-found: error
-          retention-days: ${{ needs.version.outputs.publish == 'true' && 1 || 14 }}
-
-  build-linux:
-    needs: [version, launcher, scrcpy-client]
-    if: ${{ !inputs.windows_portable_only }}
-    # One arch only. scrcpy publishes a single Linux asset (x86_64); there is no
-    # aarch64 tarball to pair with an ARM runner, and shipping a Linux build we
-    # could not put a working scrcpy inside would be worse than not shipping one.
-    #
-    # Pinned, and not for tidiness — on Linux the runner image IS the
-    # compatibility floor. glibc is backward but not forward compatible, so a
-    # binary linked here runs on this release and newer and nothing older;
-    # `ubuntu-latest` would move that floor under a released product without a
-    # line of this file changing. 24.04 is what these steps were built and run
-    # against, so it is what is written down. Raising it is a decision about
-    # which distros keep working, and it should look like one.
-    runs-on: ubuntu-24.04
-    env:
-      # Same reasoning as the Windows and macOS jobs: no JDK, no Android SDK on
-      # this runner, and both payloads arrive from the `launcher` job.
-      SKIP_LAUNCHER_APK: "1"
-      SKIP_WMD_DEX: "1"
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.version.outputs.publish == 'true' && format('refs/tags/v{0}', needs.version.outputs.version) || github.sha }}
-
-      # Tauri's Linux build needs the system webview and GTK; the bundler needs
-      # librsvg for the icons and patchelf to fix the AppImage's rpaths. Each of
-      # these is a build-time dependency of a step that fails late and cryptically
-      # without it, which is why they are installed before anything else runs.
-      #
-      # `libwebkit2gtk-4.1-dev`, NOT 4.0: ubuntu-latest is 24.04, which dropped
-      # the 4.0 package entirely. Pinning the old name is the single most common
-      # way this job breaks — and it breaks at apt, before any Rust is compiled,
-      # so the error names the package rather than a missing symbol.
-      #
-      # `xdg-utils` is here because the AppImage bundler copies /usr/bin/xdg-open
-      # into the image — this app opens URLs through tauri-plugin-opener — and
-      # fails with "xdg-open binary not found" if it is absent. The runner image
-      # happens to ship it today, so this line buys nothing on a green run; it is
-      # what stops a slimmed-down future runner from failing the LAST bundler of
-      # the three, after the deb and rpm have already been built. (Found by
-      # building this job's steps in a bare ubuntu:24.04 container, where it is
-      # genuinely missing.)
-      - name: Install Linux build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev \
-            libgtk-3-dev \
-            libayatana-appindicator3-dev \
-            librsvg2-dev \
-            libxdo-dev \
-            libssl-dev \
-            patchelf \
-            desktop-file-utils \
-            xdg-utils \
-            build-essential \
-            file
-
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: npm
-          cache-dependency-path: open-android-dex-tauri/package-lock.json
-
-      - name: Setup Rust
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: open-android-dex-tauri/src-tauri
-
-      - name: Install frontend dependencies
-        working-directory: open-android-dex-tauri
-        run: npm ci
-
-      # The AppImage bundler fetches its own toolchain at build time — AppRun,
-      # linuxdeploy, and the gtk and gstreamer plugins — from three different
-      # hosts. That is a network dependency the .deb and .rpm halves do not
-      # have, and it is the one part of this job that can fail for reasons
-      # nothing here controls. Caching it turns a repeated download into a
-      # first-run cost and takes that failure mode off the table for reruns.
-      - name: Cache AppImage tooling
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/tauri
-          key: appimage-tools-x86_64
-
-      # ---- populate src-tauri/resources/bin, exactly as the other two jobs do.
-      # The Linux payload is the same shape as the macOS one and for the same
-      # reason: the shipped scrcpy is statically linked against SDL, FFmpeg and
-      # libusb (`ldd` names only libc, libm, libudev and libcap), so there are
-      # no media libraries to place beside it the way the Windows zip needs.
-      - name: Fetch scrcpy + adb
-        shell: bash
-        run: |
-          # Not GitHub's default `bash -e`: without pipefail the `sha256sum |
-          # cut` below would swallow a failing sha256sum and pass the checksum
-          # gate on an empty string.
-          set -euo pipefail
-
-          ver="$SCRCPY_VERSION"
-          bin="open-android-dex-tauri/src-tauri/resources/bin"
-          tgz="$RUNNER_TEMP/scrcpy-linux-x86_64-v$ver.tar.gz"
-          out="$RUNNER_TEMP/scrcpy"
-          mkdir -p "$bin" "$out"
-
-          url="https://github.com/Genymobile/scrcpy/releases/download/v$ver/scrcpy-linux-x86_64-v$ver.tar.gz"
-          echo "Downloading $url"
-          # --fail, or a 404 writes its HTML body to the file and the checksum
-          # then reports a mismatch instead of a missing download.
-          curl --fail --location --show-error --silent \
-               --retry 3 --retry-all-errors \
-               --output "$tgz" "$url"
-
-          actual="$(sha256sum "$tgz" | cut -d' ' -f1)"
-          if [ "$actual" != "$SCRCPY_SHA256_LINUX64" ]; then
-            echo "::error title=scrcpy checksum mismatch::linux-x86_64 v$ver"
-            echo "  expected $SCRCPY_SHA256_LINUX64"
-            echo "  actual   $actual"
-            exit 1
-          fi
-          echo "Checksum OK"
-
-          tar xzf "$tgz" -C "$out"
-          # the tarball nests everything under scrcpy-linux-x86_64-v<ver>/ —
-          # flatten it. `cp -a` and not `cp -R`: only -a keeps the mode bits.
-          cp -a "$out/scrcpy-linux-x86_64-v$ver/." "$bin/"
-
-          # The man page has nowhere to go inside a .deb's private resource
-          # directory, and shipping it would mean listing it in
-          # THIRD_PARTY_LICENSES.md. (The macOS job drops the same file; the
-          # Windows job drops its .bat/.vbs launcher shims at this point.)
-          rm -f "$bin/scrcpy.1"
-
-          chmod +x "$bin/adb" "$bin/scrcpy"
-          ls -l "$bin"
-
-      - name: Lay scrcpy's client with pointer shapes over the release's
-        # The scrcpy-client job's build of this same release, with
-        # pointer-shapes.patch — linked statically, as the release's is, which the
-        # ldd check below holds it to.
-        uses: actions/download-artifact@v4
-        with:
-          name: scrcpy-client-linux-x86_64
-          path: open-android-dex-tauri/src-tauri/resources/bin
-
-      - name: Download phone payloads (launcher APK + wmd dex)
-        uses: actions/download-artifact@v4
-        with:
-          name: phone-payloads
-          path: open-android-dex-tauri/src-tauri/resources/bin
-
-      - name: Verify bundled binaries
-        shell: bash
-        run: |
-          set -euo pipefail
-          bin="open-android-dex-tauri/src-tauri/resources/bin"
-          # upload-artifact keeps no mode bits: the client laid over the release's
-          # arrives without its execute bit.
-          chmod +x "$bin/scrcpy"
-
-          # Ours, not the release's: the pointer shapes are in it (doc/window-resize.md),
-          # and it starts.
-          grep -aqF "Pointer shapes: read from stdin" "$bin/scrcpy" || {
-            echo "::error::scrcpy is the release's own, not openandroiddex-scrcpy's (no pointer shapes)"
-            exit 1
-          }
-          "$bin/scrcpy" --version | grep -qF "scrcpy $SCRCPY_VERSION"
-
-          missing=()
-          for f in adb scrcpy scrcpy-server scrcpy.png disconnected.png \
-                   openandroiddex-launcher.apk openandroiddex-wmd.dex; do
-            [ -f "$bin/$f" ] || missing+=("$f")
-          done
-          if [ ${#missing[@]} -gt 0 ]; then
-            echo "::error::missing from $bin: ${missing[*]}"
-            exit 1
-          fi
-
-          # A cleared execute bit is invisible until the first adb call fails at
-          # runtime with a permission error that names no cause.
-          for f in adb scrcpy; do
-            [ -x "$bin/$f" ] || { echo "::error::$bin/$f is not executable"; exit 1; }
-          done
-
-          # …and the wrong tarball is invisible until the app runs on a machine
-          # that cannot execute it. `file` is the Linux answer to the macOS job's
-          # `lipo -archs`; unlike lipo it reports one architecture rather than a
-          # list, because ELF has no fat binaries.
-          for f in adb scrcpy; do
-            case "$(file -b "$bin/$f")" in
-              *x86-64*) ;;
-              *) echo "::error::$f is $(file -b "$bin/$f"), expected x86-64"; exit 1 ;;
-            esac
-          done
-
-          # scrcpy's Linux release links SDL, FFmpeg and libusb statically —
-          # `ldd` names only libc, libm, libudev and libcap. That fact is what
-          # lets the .deb declare two extra dependencies rather than a media
-          # stack, so it is an assumption this build rests on rather than a
-          # detail. If upstream ever ships a dynamic build instead, the package
-          # still builds and installs and then fails to run on any machine
-          # without SDL — assert it here, where the message says what changed.
-          #
-          # `libSDL` rather than a version, so the check cannot pass vacuously
-          # across an SDL major (scrcpy 4.0 moved from SDL2 to SDL3). `libva` is
-          # scrcpy 5.0's hardware decoding: it is dlopen()ed at runtime today,
-          # which is what keeps it optional — no libva just means software
-          # decoding. Linked outright it would be a new .deb dependency.
-          for lib in libSDL libavcodec libavformat libavutil libswresample libusb libva; do
-            if ldd "$bin/scrcpy" | grep -q "$lib"; then
-              echo "::error::bundled scrcpy now links $lib dynamically — it used to be static."
-              echo "  The deb/rpm dependency lists in tauri.linux.conf.json no longer cover it."
-              ldd "$bin/scrcpy"
-              exit 1
-            fi
-          done
-
-          # Keep the shipped licence notice honest about what is actually bundled.
-          lic="open-android-dex-tauri/src-tauri/resources/THIRD_PARTY_LICENSES.md"
-          grep -qF "scrcpy $SCRCPY_VERSION" "$lic" || {
-            echo "::error::THIRD_PARTY_LICENSES.md does not mention scrcpy $SCRCPY_VERSION — update it alongside SCRCPY_VERSION"
-            exit 1
-          }
-
-          ls -l "$bin"
-
-      - name: Build Tauri app
-        uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # No RUSTFLAGS here. `+crt-static` is the Windows job's way of not
-          # depending on a redistributable MSVC runtime; the Linux equivalent
-          # would be a static glibc, which breaks NSS and is not what any distro
-          # expects a .deb to do. The .deb and .rpm declare their dependencies
-          # instead (tauri.linux.conf.json), and the AppImage carries its own.
-        with:
-          projectPath: open-android-dex-tauri
-          tauriScript: npx tauri
-          # `--bundles` overrides tauri.conf.json's Windows-only ["nsis"].
-          # tauri.linux.conf.json sets the same three, so this is belt and
-          # braces — and it is what documents the intent at the call site.
-          args: --bundles deb,rpm,appimage
-
-      - name: Stage release assets
-        shell: bash
-        run: |
-          set -euo pipefail
-          V="${{ needs.version.outputs.label }}"
-          # No `--target`, so the bundle tree is directly under release/ — the
-          # same shape as the Windows job, not the macOS one.
-          B="open-android-dex-tauri/src-tauri/target/release/bundle"
-          mkdir -p dist
-
-          # Renamed to the Open.Android.DeX_<version>_<system>_<arch>.<ext> shape
-          # every platform publishes (see the Windows job). The bundler's own
-          # names differ per format — deb is lower-case-and-hyphens, rpm carries
-          # a release number, the AppImage keeps the product name — and a
-          # releases page listing three spellings of one product reads as three
-          # different things.
-          cp "$B"/deb/*.deb           "dist/Open.Android.DeX_${V}_linux_amd64.deb"
-          cp "$B"/rpm/*.rpm           "dist/Open.Android.DeX_${V}_linux_x86_64.rpm"
-          cp "$B"/appimage/*.AppImage "dist/Open.Android.DeX_${V}_linux_amd64.AppImage"
-          ls -l dist
-
-      # The AppImage's own execute bit does not survive this — upload-artifact
-      # strips it, and so does every browser that downloads one. That is why the
-      # release notes say to `chmod +x` it, and it is not worth working around:
-      # the bits inside the .deb and .rpm are carried by the archive format
-      # itself, so the packaged installs are unaffected.
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ${{ needs.version.outputs.publish == 'true' && 'release-linux' || format('Open.Android.DeX_{0}_linux', needs.version.outputs.label) }}
-          path: dist/*
-          if-no-files-found: error
-          retention-days: ${{ needs.version.outputs.publish == 'true' && 1 || 14 }}
-
-  # One release, cut once, with every platform's artifacts already in hand.
-  # Naming every build job in `needs` waits for the macOS matrix in full.
+  # One release, cut once, with every artifact already in hand.
   release:
-    needs: [version, build-windows, build-macos, build-linux]
+    needs: [version, build-windows]
     if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     steps:
@@ -1190,10 +598,9 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-          # release-windows, release-macos-apple-silicon, release-macos-intel,
-          # release-linux and release-android (the two sideloadable phone
-          # APKs). merge-multiple flattens them into dist/ rather than one
-          # directory each; the file names do not collide.
+          # release-windows and release-android (the sideloadable phone APK(s)).
+          # merge-multiple flattens them into dist/ rather than one directory
+          # each; the file names do not collide.
           pattern: release-*
           merge-multiple: true
 
@@ -1222,8 +629,7 @@ jobs:
               done
 
           # --notes-file AND --generate-notes: GitHub appends the generated
-          # changelog after the body, which puts the macOS first-launch
-          # instructions where someone will actually read them.
+          # changelog after the body.
           gh release create "v$VERSION" \
             --title "Open Android DeX v$VERSION" \
             --notes-file "$NOTES" \
